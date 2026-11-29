@@ -65,7 +65,7 @@
       <tbody id="runs"></tbody>
     </table></div>
   </section>
-  <section aria-labelledby="compare-title">
+  <section id="compare-runs" aria-labelledby="compare-title">
     <div class="section-head">
       <h2 id="compare-title">Compare runs</h2>
       <div class="controls">
@@ -76,12 +76,20 @@
     <div id="comparison"></div>
   </section>
   <section id="lookup" aria-labelledby="lookup-title">
-    <h2 id="lookup-title">Find similar findings</h2>
+    <h2 id="lookup-title">Search findings</h2>
     <p id="lookup-status" role="status"></p>
     <form id="lookup-form" class="controls">
-      <label for="lookup-query">Finding description</label>
-      <input id="lookup-query" type="search" required maxlength="500">
-      <button type="submit">Search with SochDB</button>
+      <label for="lookup-mode">Search mode</label>
+      <select id="lookup-mode">
+        <option value="auto">Auto</option>
+        <option value="answer">Ask about reports (SochDB)</option>
+        <option value="current">Current findings</option>
+        <option value="changes">Changes since previous scan</option>
+        <option value="similar">Similar findings (SochDB)</option>
+      </select>
+      <label for="lookup-query">Question or finding</label>
+      <input id="lookup-query" type="search" maxlength="500" placeholder="What are the existing findings?">
+      <button type="submit">Search</button>
     </form>
     <ol id="lookup-results"></ol>
   </section>
@@ -205,6 +213,7 @@
         element('li', `${finding?.ruleId ?? ''} ${finding?.message ?? ''}${source}`, list);
       }
     }
+    return added.length;
   }
 
   for (const control of [base, target]) {
@@ -222,6 +231,7 @@
   const lookupResults = document.getElementById('lookup-results');
   const initialQuery = new URLSearchParams(location.search).get('q');
   const lookupQuery = document.getElementById('lookup-query');
+  const lookupMode = document.getElementById('lookup-mode');
   if (initialQuery) lookupQuery.value = initialQuery.slice(0, 500);
   if (location.protocol === 'file:') {
     lookupForm.hidden = true;
@@ -235,49 +245,72 @@
   lookupForm.addEventListener('submit', async event => {
     event.preventDefault();
     const query = lookupQuery.value.trim();
-    if (!query) return;
     const button = lookupForm.querySelector('button');
-    button.disabled = true;
+    if (button.disabled) return;
     lookupResults.replaceChildren();
+    button.disabled = true;
     lookupStatus.textContent = 'Searching saved runs. The first search may download the embedding model.';
     try {
-      const response = await fetch('/api/similar-findings?' + new URLSearchParams({q: query}));
+      const response = await fetch('/api/similar-findings?' + new URLSearchParams({q: query, mode: lookupMode.value}));
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      lookupStatus.textContent = result.matches.length ? 'Closest matches across saved runs' : 'No findings available to search.';
-      for (const match of result.matches) {
-        const item = element('li', '', lookupResults);
-        const finding = match.finding;
-        element('strong', [finding.ruleId, finding.message].filter(Boolean).join(' '), item);
-        const location = finding.location;
-        if (location?.path) element('div', location.path + ':' + (location.startLine ?? '?'), item);
-        const options = fixOptions(finding.ruleId);
-        if (options.length) {
-          const details = element('details', '', item);
-          element('summary', 'Fix options', details);
-          const list = element('ul', '', details);
-          for (const option of options) element('li', option, list);
+      const count = result.matches.length;
+      if (result.message) {
+        lookupStatus.textContent = result.message;
+      } else if (result.mode === 'current') {
+        lookupStatus.textContent = `${count} findings in ${result.report}.`;
+      } else if (result.mode === 'changes') {
+        lookupStatus.textContent = count
+          ? `${count} new ${count === 1 ? 'finding' : 'findings'} compared with the previous scan. `
+          : 'No new findings compared with the previous scan. ';
+        const latest = available.find(run => run.report === result.report);
+        const previous = available.find(run => run.report === result.previous);
+        if (latest && previous) {
+          base.value = previous.id;
+          target.value = latest.id;
+          compare();
+          element('a', 'View run comparison', lookupStatus).href = '#compare-runs';
         }
-        const links = element('div', '', item);
-        for (const report of match.reports) {
-          const run = runs.find(run => run.report === report);
-          const link = element('a', run ? timestamp(run.id) : report, links);
-          const key = findingKey(finding);
-          const position = run?.findings?.findIndex(candidate => findingKey(candidate) === key) ?? -1;
-          // Text fragments also work in older dashboards that lack finding IDs.
-          const text = encodeURIComponent(finding.message ?? '').replace(/-/g, '%2D');
-          const anchor = position >= 0 ? 'finding-' + position : '';
-          link.href = run?.dashboard
-            ? run.dashboard + '#' + anchor + (text ? ':~:text=' + text : '')
-            : report;
-        }
+      } else {
+        lookupStatus.textContent = count ? 'Closest matches across saved runs' : 'No findings available to search.';
       }
+      renderLookupMatches(result.matches);
     } catch (error) {
       lookupStatus.textContent = 'SochDB lookup failed. ' + error.message;
     } finally {
       button.disabled = false;
     }
   });
+
+  function renderLookupMatches(matches) {
+    for (const match of matches) {
+      const item = element('li', '', lookupResults);
+      const finding = match.finding;
+      element('strong', [finding.ruleId, finding.message].filter(Boolean).join(' '), item);
+      const location = finding.location;
+      if (location?.path) element('div', location.path + ':' + (location.startLine ?? '?'), item);
+      const options = fixOptions(finding.ruleId);
+      if (options.length) {
+        const details = element('details', '', item);
+        element('summary', 'Fix options', details);
+        const list = element('ul', '', details);
+        for (const option of options) element('li', option, list);
+      }
+      const links = element('div', '', item);
+      for (const report of match.reports) {
+        const run = runs.find(run => run.report === report);
+        const link = element('a', run ? timestamp(run.id) : report, links);
+        const key = findingKey(finding);
+        const position = run?.findings?.findIndex(candidate => findingKey(candidate) === key) ?? -1;
+        // Text fragments also work in older dashboards that lack finding IDs.
+        const text = encodeURIComponent(finding.message ?? '').replace(/-/g, '%2D');
+        const anchor = position >= 0 ? 'finding-' + position : '';
+        link.href = run?.dashboard
+          ? run.dashboard + '#' + anchor + (text ? ':~:text=' + text : '')
+          : report;
+      }
+    }
+  }
   if (initialQuery && location.protocol !== 'file:' && !sourceTemplate) lookupForm.requestSubmit();
 </script>
 </body>

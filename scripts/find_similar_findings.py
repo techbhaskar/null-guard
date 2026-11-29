@@ -5,9 +5,14 @@ import argparse
 import json
 import os
 import re
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Lock
 from urllib.parse import parse_qs, urlsplit
+
+EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
+CORPUS_KEY = b"report-qa/v1/corpus"
 
 
 def load_findings(paths):
@@ -44,20 +49,16 @@ def search(records, query, limit):
     return query_index(records, model, index, query, limit)
 
 
-def build_index(records):
+def build_index(records, cached_vectors=None):
     import numpy as np
     from fastembed import TextEmbedding
     from sochdb import vector
 
-    texts = []
-    for record in records:
-        finding = record["finding"]
-        fields = [finding.get("ruleId"), finding.get("language"), finding["message"],
-                  finding.get("methodId")]
-        texts.append(" ".join(field for field in fields if field))
-
-    model = TextEmbedding(model_name="BAAI/bge-small-en-v1.5")
-    vectors = np.asarray(list(model.passage_embed(texts)), dtype=np.float32)
+    model = TextEmbedding(model_name=EMBEDDING_MODEL)
+    if cached_vectors is None:
+        texts = [record.get("excerpt") or finding_excerpt(record["finding"]) for record in records]
+        cached_vectors = list(model.passage_embed(texts))
+    vectors = np.asarray(cached_vectors, dtype=np.float32)
     if os.name == "nt":
         # SochDB 0.8.3 calls the Unix-only os.uname before checking Windows.
         dll = Path(vector.__file__).parent / "lib" / "x86_64-pc-windows-msvc" / "sochdb_index.dll"
@@ -75,10 +76,55 @@ def build_index(records):
     return model, index
 
 
+def finding_excerpt(finding):
+    fields = [finding.get(name) for name in ("ruleId", "language", "severity", "message", "methodId")]
+    location = finding.get("location") or {}
+    fields.append(location.get("path"))
+    return " ".join(str(field) for field in fields if field)
+
+
+def report_corpus(directory, paths, version):
+    from fastembed import TextEmbedding
+    from sochdb import Database
+
+    fingerprint = sha256(repr((EMBEDDING_MODEL, version)).encode()).hexdigest()
+    with Database.open(str(directory / ".nullguard-report-qa")) as db:
+        stored = db.get(CORPUS_KEY)
+        if stored:
+            corpus = json.loads(stored)
+            if corpus["fingerprint"] == fingerprint:
+                return corpus["records"], corpus["vectors"]
+
+        records = load_findings(paths)
+        for record in records:
+            record["excerpt"] = finding_excerpt(record["finding"])
+        vectors = []
+        if records:
+            model = TextEmbedding(model_name=EMBEDDING_MODEL)
+            vectors = [vector.tolist() for vector in model.passage_embed(record["excerpt"] for record in records)]
+        db.put(CORPUS_KEY, json.dumps(dict(fingerprint=fingerprint, records=records, vectors=vectors)).encode())
+        return records, vectors
+
+
 def query_index(records, model, index, query, limit):
     query_vector = next(model.query_embed(query))
     return [dict(records[int(row)], distance=float(distance))
             for row, distance in index.search(query_vector, k=min(limit, len(records)))]
+
+
+def search_mode(query, mode):
+    if mode != "auto":
+        return mode
+    question = " ".join(query.lower().replace("’", "").replace("'", "").rstrip("?.!").split())
+    if re.fullmatch(r"(?:(?:what are|list|show(?: me)?) (?:the )?)?(?:existing|current|all|latest) findings", question):
+        return "current"
+    if re.fullmatch(
+        r"(?:(?:whats|what is|show me whats) new|what changed|(?:show |list )?new findings)"
+        r"(?: (?:in the latest (?:run|scan)|since the (?:last|previous) (?:run|scan)))?",
+        question,
+    ):
+        return "changes"
+    return "similar"
 
 
 def serve_history(directory, port):
@@ -88,8 +134,12 @@ def serve_history(directory, port):
         raise ValueError(f"Run the updated NullGuard analyzer to generate {page}")
     archive = re.compile(r"nullguard-(?:report-\d{8}_\d{6}(?:_\d+)?\.json|dashboard-(?:latest|\d{8}_\d{6}(?:_\d+)?)\.html)")
     snapshot = None
+    index_lock = Lock()
     records = []
     model = index = None
+    qa_snapshot = None
+    qa_records = []
+    qa_model = qa_index = None
 
     class HistoryHandler(BaseHTTPRequestHandler):
         def respond(self, status, body, content_type):
@@ -100,11 +150,14 @@ def serve_history(directory, port):
             self.end_headers()
             self.wfile.write(body)
 
-        def lookup(self, query):
-            nonlocal snapshot, records, model, index
-            paths = sorted(path for path in directory.glob("nullguard-report-*.json")
+        def report_paths(self):
+            return sorted(path for path in directory.glob("nullguard-report-*.json")
                            if archive.fullmatch(path.name) and path.is_file()
                            and path.resolve().parent == directory)
+
+        def lookup(self, query):
+            nonlocal snapshot, records, model, index
+            paths = self.report_paths()
             version = [(path, path.stat().st_mtime_ns, path.stat().st_size) for path in paths]
             if snapshot != version:
                 updated = load_findings(paths)
@@ -116,19 +169,75 @@ def serve_history(directory, port):
                 match.pop("report")
             return matches
 
+        def answer(self, query):
+            nonlocal qa_snapshot, qa_records, qa_model, qa_index
+            paths = self.report_paths()
+            version = [(path, path.stat().st_mtime_ns, path.stat().st_size) for path in paths]
+            if qa_snapshot != version:
+                updated, vectors = report_corpus(directory, paths, version)
+                qa_model, qa_index = build_index(updated, vectors) if updated else (None, None)
+                qa_records, qa_snapshot = updated, version
+            matches = query_index(qa_records, qa_model, qa_index, query, 3) if qa_records else []
+            for match in matches:
+                match["reports"] = [Path(path).name for path in match["reports"]]
+                match.pop("report")
+            if matches:
+                best = matches[0]
+                finding = best["finding"]
+                location = finding.get("location") or {}
+                source = f" at {location['path']}:{location.get('startLine', '?')}" if location.get("path") else ""
+                message = (f"The closest reported finding{source} is “{finding['message']}”. "
+                           f"It appears in {len(best['reports'])} saved scan(s).")
+            else:
+                message = "No saved findings are available to answer this question."
+            return {"mode": "answer", "message": message, "matches": matches}
+
+        def scan_answer(self, mode):
+            selected = []
+            for path in reversed(self.report_paths()):
+                try:
+                    findings = load_findings([path])
+                except (ValueError, OSError):
+                    continue
+                selected.append((path, findings))
+                if len(selected) == (1 if mode == "current" else 2):
+                    break
+            if not selected or (mode == "changes" and len(selected) < 2):
+                message = ("No saved scan has finding data." if mode == "current"
+                           else "Two saved scans with finding data are needed to show what is new.")
+                return {"message": message, "matches": []}
+            latest, findings = selected[0]
+            result = {"report": latest.name, "matches": []}
+            if mode == "changes":
+                previous, previous_findings = selected[1]
+                result["previous"] = previous.name
+                known = {json.dumps([item["project"], item["finding"]], sort_keys=True)
+                         for item in previous_findings}
+                findings = [item for item in findings
+                            if json.dumps([item["project"], item["finding"]], sort_keys=True) not in known]
+            result["matches"] = [{"finding": item["finding"], "reports": [latest.name]} for item in findings]
+            return result
+
         def do_GET(self):
             if self.headers.get("Host") != f"127.0.0.1:{self.server.server_port}":
                 self.send_error(403)
                 return
             url = urlsplit(self.path)
             if url.path == "/api/similar-findings":
-                query = parse_qs(url.query).get("q", [""])[0].strip()
+                params = parse_qs(url.query)
+                query = params.get("q", [""])[0].strip()
+                mode = search_mode(query, params.get("mode", ["similar"])[0])
                 status = 200
                 try:
-                    if not query or len(query) > 500:
+                    if mode not in ("current", "changes", "similar", "answer"):
+                        status, result = 400, {"error": "Unknown search mode."}
+                    elif len(query) > 500 or (mode in ("similar", "answer") and not query):
                         status, result = 400, {"error": "Enter a query between 1 and 500 characters."}
+                    elif mode in ("current", "changes"):
+                        result = dict(self.scan_answer(mode), mode=mode)
                     else:
-                        result = {"matches": self.lookup(query)}
+                        with index_lock:
+                            result = self.answer(query) if mode == "answer" else {"matches": self.lookup(query)}
                 except ImportError:
                     status, result = 503, {"error": "Install scripts/requirements-sochdb.txt and retry."}
                 except (OSError, ValueError, RuntimeError) as exc:
@@ -154,7 +263,7 @@ def serve_history(directory, port):
             mime = "application/json" if file.suffix == ".json" else "text/html; charset=utf-8"
             self.respond(200, content, mime)
 
-    with HTTPServer(("127.0.0.1", port), HistoryHandler) as server:
+    with ThreadingHTTPServer(("127.0.0.1", port), HistoryHandler) as server:
         print(f"Open http://127.0.0.1:{server.server_port}/ for Run History and SochDB lookup.", flush=True)
         try:
             server.serve_forever()

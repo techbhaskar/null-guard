@@ -1001,21 +1001,50 @@ invocation. Smaller distances indicate closer matches.
 Identical findings for the same project appear once, with their source reports
 listed in `reports`. The `report` field gives the first source report.
 
-#### Search from Run History on Windows
+#### Test SochDB from Run History on Windows
 
-Generate `nullguard-history.html` by running the updated analyzer. From the
-repository root in PowerShell, install the dependencies and start the server
-with the directory containing that page and your timestamped JSON reports:
+1. From the repository root in PowerShell, build the CLI and scan the bundled
+   orders service. Use the same output directory to include earlier runs.
 
-```powershell
-python -m pip install -r scripts/requirements-sochdb.txt
-python scripts/find_similar_findings.py --serve "examples/orders-service/target/nullguard"
-```
+   ```powershell
+   mvn -pl nullguard-cli -am package "-DskipTests"
 
-Keep PowerShell running. Open [Run History](http://127.0.0.1:8765/) in your
-browser and enter a finding description under **Find similar findings**.
-Results link to the saved scans where each finding appeared. The server indexes
-timestamped JSON reports on the first search and refreshes when those files change.
+   java -jar "nullguard-cli/target/nullguard-cli-2.0.1-jar-with-dependencies.jar" `
+     "examples/orders-service/src/main/java" `
+     "--output=examples/orders-service/target/nullguard"
+   ```
+
+2. Install the Python dependencies and start the local server. Keep this
+   PowerShell window running while you test.
+
+   ```powershell
+   python -m pip install -r scripts/requirements-sochdb.txt
+   python scripts/find_similar_findings.py --serve "examples/orders-service/target/nullguard"
+   ```
+
+3. Open [Run History](http://127.0.0.1:8765/) and check that **Saved runs**
+   includes the new scan and any earlier scans in that directory.
+4. Under **Find similar findings**, search for
+   `Parameter 'value' is dereferenced without a null guard`. The first search
+   may download the embedding model. Check that results show the rule, message,
+   source location, and links to the saved scans. Expand **Fix options** on an
+   `NG002` match.
+5. Open the [latest dashboard](http://127.0.0.1:8765/nullguard-dashboard-latest.html).
+   Under **Prioritized Remediation Suggestions**, click **Find similar findings**
+   on a row. Run History should open with the query filled in and submit it
+   automatically.
+
+6. In Run History, select **Ask about reports (SochDB)** and ask
+   `Where does NullGuard report an unchecked nullable parameter?`.
+   The first question indexes finding excerpts and their embeddings in
+   `.nullguard-report-qa` inside the report directory. Later server starts reuse
+   that data while the report files are unchanged. Answers summarize the closest
+   report evidence and link back to the scans. Exact scan counts and changes
+   remain available through the dedicated search modes.
+
+The frontend searches saved scan findings and displays rule-based fix options.
+Manage reviewed and verified resolutions separately using the
+[remediation knowledge base CLI](docs/remediation-knowledge-base.md).
 
 Opening `nullguard-history.html` directly lets you browse and compare runs
 offline. Use the server URL for SochDB search. If Electron or Chromium warns
