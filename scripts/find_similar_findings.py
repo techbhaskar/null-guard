@@ -257,6 +257,13 @@ def serve_history(directory, port):
                     self.send_error(404)
                     return
                 content = file.read_bytes()
+                if file.name.startswith("nullguard-dashboard-") and file.suffix == ".html":
+                    return_link = (
+                        b'<a href="nullguard-history.html#lookup" style="position:fixed;bottom:16px;'
+                        b'right:20px;z-index:9999;padding:8px 14px;border-radius:6px;background:#173659;'
+                        b'color:white;font:14px system-ui">Back to search results</a>'
+                    )
+                    content = content.replace(b"</body>", return_link + b"</body>", 1)
             except OSError:
                 self.send_error(404)
                 return

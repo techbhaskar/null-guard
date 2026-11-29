@@ -91,6 +91,7 @@
       <input id="lookup-query" type="search" maxlength="500" placeholder="What are the existing findings?">
       <button type="submit">Search</button>
     </form>
+    <label id="recent-label" hidden>Recent searches <select id="recent-searches"></select></label>
     <ol id="lookup-results"></ol>
   </section>
 </main>
@@ -245,6 +246,7 @@
   lookupForm.addEventListener('submit', async event => {
     event.preventDefault();
     const query = lookupQuery.value.trim();
+    const submittedMode = lookupMode.value;
     const button = lookupForm.querySelector('button');
     if (button.disabled) return;
     lookupResults.replaceChildren();
@@ -254,6 +256,30 @@
       const response = await fetch('/api/similar-findings?' + new URLSearchParams({q: query, mode: lookupMode.value}));
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      const entry = {query, mode: submittedMode, result};
+      recent = [entry, ...recent.filter(item => item.query !== query || item.mode !== submittedMode)].slice(0, 8);
+      try { sessionStorage.setItem(storageKey, JSON.stringify(recent)); } catch {}
+      displayRecent(0);
+    } catch (error) {
+      lookupStatus.textContent = 'SochDB lookup failed. ' + error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const storageKey = 'nullguard-search-v1:' + (runs[0]?.id || '') + ':' + (runs[0]?.report || '');
+  let recent = [];
+  try { recent = JSON.parse(sessionStorage.getItem(storageKey) || '[]'); } catch {}
+  const recentSelect = document.getElementById('recent-searches');
+  function displayRecent(index) {
+    const {query, mode, result} = recent[index];
+    lookupQuery.value = query;
+    lookupMode.value = mode;
+    lookupResults.replaceChildren();
+    recentSelect.replaceChildren();
+    recent.forEach((item, i) => element('option', item.query || item.mode, recentSelect).value = i);
+    recentSelect.selectedIndex = index;
+    document.getElementById('recent-label').hidden = false;
       const count = result.matches.length;
       if (result.message) {
         lookupStatus.textContent = result.message;
@@ -275,12 +301,8 @@
         lookupStatus.textContent = count ? 'Closest matches across saved runs' : 'No findings available to search.';
       }
       renderLookupMatches(result.matches);
-    } catch (error) {
-      lookupStatus.textContent = 'SochDB lookup failed. ' + error.message;
-    } finally {
-      button.disabled = false;
-    }
-  });
+  }
+  recentSelect.addEventListener('change', () => displayRecent(recentSelect.selectedIndex));
 
   function renderLookupMatches(matches) {
     for (const match of matches) {
@@ -311,7 +333,8 @@
       }
     }
   }
-  if (initialQuery && location.protocol !== 'file:' && !sourceTemplate) lookupForm.requestSubmit();
+  if (initialQuery && initialQuery !== recent[0]?.query && location.protocol !== 'file:' && !sourceTemplate) lookupForm.requestSubmit();
+  else if (recent.length && !sourceTemplate) displayRecent(0);
 </script>
 </body>
 </html>
