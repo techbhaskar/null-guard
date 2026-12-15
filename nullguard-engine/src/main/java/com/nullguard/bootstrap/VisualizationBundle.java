@@ -1,5 +1,6 @@
 package com.nullguard.bootstrap;
 
+import com.nullguard.core.model.Finding;
 import com.nullguard.visualization.export.JsonGraphExporter;
 
 import java.io.BufferedOutputStream;

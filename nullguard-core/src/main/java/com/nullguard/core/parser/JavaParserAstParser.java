@@ -244,7 +244,7 @@ public final class JavaParserAstParser implements AstParser {
                 .qualifiedName(fallbackQualifiedName)
                 .interfaceType(declaration.isInterface())
                 .basePath(AstMetadataExtractor.extractBasePath(declaration))
-                .basePaths(AstMetadataExtractor.extractPaths(declaration))
+                .basePaths(safeExtractPaths(declaration))
                 .annotations(AstMetadataExtractor.extractAnnotations(declaration))
                 .fields(AstMetadataExtractor.extractFields(declaration))
                 .sourceLocation(declaration.getRange().map(r -> new com.nullguard.core.model.SourceLocation(
@@ -349,8 +349,8 @@ public final class JavaParserAstParser implements AstParser {
                 .httpMethod(httpMethod)
                 .httpPath(httpPath)
                 .httpMethods(AstMetadataExtractor.extractHttpMethods(method))
-                .httpPaths(AstMetadataExtractor.extractPaths(method))
-                .responseStatus(AstMetadataExtractor.extractResponseStatus(method, httpMethod))
+                .httpPaths(safeExtractPaths(method))
+                .responseStatus(safeExtractResponseStatus(method, httpMethod))
                 .methodFindings(AstMetadataExtractor.extractMethodFindings(method))
                 .methodName(constructor == null ? method.getNameAsString() : "<init>")
                 .signature(signature)
@@ -363,6 +363,22 @@ public final class JavaParserAstParser implements AstParser {
                 .controlFlowModel(cfg)
                 .semanticCallSites(resolveCallSites(constructor == null ? method : constructor))
                 .build();
+    }
+
+    private static List<String> safeExtractPaths(com.github.javaparser.ast.nodeTypes.NodeWithAnnotations<?> node) {
+        try {
+            return AstMetadataExtractor.extractPaths(node);
+        } catch (IllegalArgumentException unsupported) {
+            return List.of("");
+        }
+    }
+
+    private static int safeExtractResponseStatus(MethodDeclaration method, String httpMethod) {
+        try {
+            return AstMetadataExtractor.extractResponseStatus(method, httpMethod);
+        } catch (IllegalArgumentException unsupported) {
+            return 200;
+        }
     }
 
     List<SemanticCallSite> resolveCallSites(com.github.javaparser.ast.Node method) {

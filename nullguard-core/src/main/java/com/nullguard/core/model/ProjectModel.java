@@ -20,6 +20,21 @@ public final class ProjectModel {
     public Map<String, ModuleModel> getModules() { return modules; }
     public ParseDiagnostics getParseDiagnostics() { return parseDiagnostics; }
 
+    /** Returns a deterministic map of canonical {@code methodId -> MethodModel} across all modules. */
+    public Map<String, MethodModel> indexMethods() {
+        Map<String, MethodModel> index = new LinkedHashMap<>();
+        for (ModuleModel mod : modules.values()) {
+            for (PackageModel pkg : mod.getPackages().values()) {
+                for (ClassModel cls : pkg.getClasses().values()) {
+                    for (MethodModel method : cls.getMethods().values()) {
+                        index.put(MethodIds.of(pkg, cls, method), method);
+                    }
+                }
+            }
+        }
+        return Collections.unmodifiableMap(index);
+    }
+
     public static Builder builder() { return new Builder(); }
 
     public static final class Builder {

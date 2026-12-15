@@ -21,8 +21,9 @@ from pathlib import Path
 API = "https://central.sonatype.com/api/v1/publisher/"
 FINGERPRINT = "440E91AFE2B4E7291DFBB4BCF03390620AF752E8"
 COMPONENTS = {"nullguard-parent", "nullguard-core", "nullguard-analysis", "nullguard-callgraph",
-              "nullguard-scoring", "nullguard-suggestions", "nullguard-visualization", "nullguard-engine",
-              "nullguard-cli", "nullguard-maven-plugin", "nullguard-coverage", "nullguard-gradle-plugin",
+              "nullguard-scoring", "nullguard-suggestions", "nullguard-visualization", "nullguard-security",
+              "nullguard-openapi", "nullguard-engine", "nullguard-multilang", "nullguard-cli",
+              "nullguard-maven-plugin", "nullguard-coverage", "nullguard-gradle-plugin",
               "com.arinits.nullguard.gradle.plugin"}
 
 

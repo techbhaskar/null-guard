@@ -1,5 +1,7 @@
 package com.nullguard.bootstrap;
 
+import com.nullguard.core.model.Finding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

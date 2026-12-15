@@ -1,5 +1,7 @@
 package com.nullguard.bootstrap;
 
+import com.nullguard.core.model.Finding;
+
 import com.nullguard.core.model.*;
 import com.nullguard.callgraph.model.GlobalCallGraph;
 import org.junit.jupiter.api.Test;

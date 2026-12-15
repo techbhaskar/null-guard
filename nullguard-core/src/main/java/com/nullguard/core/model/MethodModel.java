@@ -1,7 +1,6 @@
 package com.nullguard.core.model;
 
 import com.nullguard.core.cfg.ControlFlowModel;
-import com.nullguard.core.spi.MethodAnalysisArtifacts.AdjustedRiskSource;
 import com.nullguard.core.spi.MethodAnalysisArtifacts.ContractPenaltySource;
 import com.nullguard.core.spi.MethodAnalysisArtifacts.IntrinsicRiskSource;
 import com.nullguard.core.spi.MethodAnalysisArtifacts.ReachCountSource;
@@ -69,14 +68,8 @@ public final class MethodModel {
     private IntrinsicRiskSource methodSummary;
     /** Set by ContractAnalyzer after method summary is available. */
     private ContractPenaltySource contractModel;
-    /** Set by FixpointRiskPropagationEngine during risk propagation. */
-    private AdjustedRiskSource adjustedRiskModel;
     /** Set by ReachTracker during API flow analysis. */
     private ReachCountSource reachData;
-
-    private final Object riskModel;
-    private final Object suggestions;
-    private final Object issues;
 
     private MethodModel(Builder builder) {
         this.methodName        = Objects.requireNonNull(builder.methodName, "Method name cannot be null");
@@ -106,10 +99,7 @@ public final class MethodModel {
         this.responseStatus = builder.responseStatus <= 0 ? 200 : builder.responseStatus;
         this.methodFindings = List.copyOf(builder.methodFindings);
         this.methodSummary     = builder.methodSummary;
-        this.riskModel         = builder.riskModel;
         this.contractModel     = builder.contractModel;
-        this.suggestions       = builder.suggestions;
-        this.issues            = builder.issues;
     }
 
     // ── Getters ───────────────────────────────────────────────────────────────
@@ -149,12 +139,8 @@ public final class MethodModel {
     public List<SemanticCallSite> getSemanticCallSites()      { return semanticCallSites; }
     public Optional<Object>                getNullAnalysisModel() { return Optional.ofNullable(nullAnalysisModel); }
     public Optional<IntrinsicRiskSource>   getMethodSummary()     { return Optional.ofNullable(methodSummary); }
-    public Optional<Object>                getRiskModel()         { return Optional.ofNullable(riskModel); }
     public Optional<ContractPenaltySource> getContractModel()     { return Optional.ofNullable(contractModel); }
-    public Optional<AdjustedRiskSource>    getAdjustedRiskModel() { return Optional.ofNullable(adjustedRiskModel); }
     public Optional<ReachCountSource>      getReachData()         { return Optional.ofNullable(reachData); }
-    public Optional<Object>                getSuggestions()       { return Optional.ofNullable(suggestions); }
-    public Optional<Object>                getIssues()            { return Optional.ofNullable(issues); }
 
     // ── Post-construction setters (analysis modules only) ─────────────────────
 
@@ -163,9 +149,6 @@ public final class MethodModel {
 
     /** Called by ContractAnalyzer after analyzing method boundary contracts. */
     public void setContractModel(ContractPenaltySource contract)   { this.contractModel     = contract; }
-
-    /** Called by FixpointRiskPropagationEngine after risk propagation. */
-    public void setAdjustedRiskModel(AdjustedRiskSource riskModel) { this.adjustedRiskModel = riskModel; }
 
     /** Called by ReachTracker after API flow mapping. */
     public void setReachData(ReachCountSource reach)               { this.reachData         = reach; }
@@ -204,10 +187,7 @@ public final class MethodModel {
         private int responseStatus = 200;
         private List<MethodFinding> methodFindings = List.of();
         private IntrinsicRiskSource methodSummary;
-        private Object riskModel;
         private ContractPenaltySource contractModel;
-        private Object suggestions;
-        private Object issues;
 
         public Builder methodName(String methodName)           { this.methodName = methodName; return this; }
         public Builder signature(String signature)             { this.signature = signature; return this; }
@@ -240,10 +220,7 @@ public final class MethodModel {
             return this;
         }
         public Builder methodSummary(IntrinsicRiskSource s)    { this.methodSummary = s; return this; }
-        public Builder riskModel(Object r)                     { this.riskModel = r; return this; }
         public Builder contractModel(ContractPenaltySource c)  { this.contractModel = c; return this; }
-        public Builder suggestions(Object s)                   { this.suggestions = s; return this; }
-        public Builder issues(Object i)                        { this.issues = i; return this; }
 
         public MethodModel build() { return new MethodModel(this); }
     }

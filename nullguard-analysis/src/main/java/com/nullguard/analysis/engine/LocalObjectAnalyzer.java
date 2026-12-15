@@ -56,8 +56,8 @@ public final class LocalObjectAnalyzer {
         try {
             var exits = new ArrayList<State>();
             BlockStmt body = method.getMethodName().equals("<init>")
-                    ? com.github.javaparser.StaticJavaParser.parseBodyDeclaration("Tmp() " + method.getBodySource()).asConstructorDeclaration().getBody()
-                    : com.github.javaparser.StaticJavaParser.parseBlock(method.getBodySource());
+                    ? com.nullguard.core.parser.SourceExpressions.parseConstructorBody(method.getBodySource())
+                    : com.nullguard.core.parser.SourceExpressions.parseBlock(method.getBodySource());
             var live = statements(body.getStatements(), List.of(state), method, depth, exits);
             exits.addAll(live); return exits;
         } catch (RuntimeException unsupported) { invalidate(state, "unsupported lifecycle statement"); return List.of(state); }

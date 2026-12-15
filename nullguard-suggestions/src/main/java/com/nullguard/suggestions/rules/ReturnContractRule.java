@@ -1,5 +1,6 @@
 package com.nullguard.suggestions.rules;
 
+import com.nullguard.analysis.lattice.NullState;
 import com.nullguard.analysis.summary.MethodSummary;
 import com.nullguard.scoring.model.AdjustedRiskModel;
 import com.nullguard.suggestions.model.Suggestion;
@@ -10,11 +11,13 @@ import java.util.Optional;
 public class ReturnContractRule implements SuggestionRule {
     @Override
     public Optional<Suggestion> evaluate(String methodId, MethodSummary summary, AdjustedRiskModel riskModel) {
-        if (riskModel.getIntrinsicRisk() >= 40.0 && summary.getReturnNullability().name().equals("UNKNOWN")) {
+        NullState returnState = summary.getReturnNullability();
+        if (riskModel.getIntrinsicRisk() >= 40.0
+                && (returnState == NullState.UNKNOWN || returnState == NullState.NULL)) {
             return Optional.of(new Suggestion(
                     methodId,
                     SuggestionType.STRENGTHEN_CONTRACT,
-                    "Strengthen return contract by avoiding UNKNOWN nullability",
+                    "Strengthen return contract by avoiding nullable or unknown return values",
                     10.0,
                     0.9,
                     0.6,

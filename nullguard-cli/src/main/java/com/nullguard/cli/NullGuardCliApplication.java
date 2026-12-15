@@ -297,72 +297,15 @@ public final class NullGuardCliApplication {
     }
 
     private void printSummary(FinalAnalysisResult result) {
-        var s = result.getRiskSummary();
-        System.out.println("┌─────────────────────────────────────────┐");
-        System.out.println("│  NullGuard Analysis Summary              │");
-        System.out.println("├─────────────────────────────────────────┤");
-        if (!s.isAvailable()) {
-            // The scorer had nothing to score. Say so, rather than printing "NaN" next to a
-            // grade and letting the reader assume the numbers mean something.
-            System.out.printf ("│  %-38s │%n", "ANALYSIS PRODUCED NO DATA");
-            System.out.printf ("│  %-38s │%n", "No methods were scored - check that");
-            System.out.printf ("│  %-38s │%n", "sources parsed and CFGs were built.");
-            System.out.println("└─────────────────────────────────────────┘");
-            return;
-        }
-        System.out.printf ("│  Grade           : %-20s │%n", s.getGrade());
-        System.out.printf ("│  Stability Index : %-20.2f │%n", s.getStabilityIndex());
-        System.out.printf ("│  Total Methods   : %-20d │%n", s.getTotalMethods());
-        System.out.printf ("│  High Risk Meth. : %-20d │%n", s.getHighRiskMethods());
-        System.out.printf ("│  Max Risk        : %-20.2f │%n", s.getMaxRisk());
-        System.out.printf ("│  Blast Radius    : %-20.2f │%n", s.getBlastRadiusScore());
-        System.out.printf ("│  API Endpoints   : %-20d │%n", result.getApiEndpoints().size());
-        System.out.printf ("│  Hotspots        : %-20d │%n", result.getHotspots().size());
-        System.out.printf ("│  Suggestions     : %-20d │%n", result.getSuggestions().size());
-        System.out.printf ("│  Pipeline time   : %-18dms │%n", result.getTiming().getTotalPipelineDurationMs());
-        System.out.println("└─────────────────────────────────────────┘");
-
-        if (!result.getHotspots().isEmpty()) {
-            System.out.println("\nTop Architectural Hotspots:");
-            result.getHotspots().stream().limit(10).forEach(h ->
-                System.out.printf("  [%-8s] %s  (score=%.2f)%n",
-                        h.getSeverity(), h.getMethodRef(), h.getHotspotScore()));
-        }
-
-        if (!result.getSuggestions().isEmpty()) {
-            System.out.println("\nTop Suggestions:");
-            result.getSuggestions().stream().limit(5).forEach(sug ->
-                System.out.println("  → [" + sug.getSuggestionType() + "] " + sug.getMessage()));
-        }
-
-        System.out.println("\nStep Timings:");
-        result.getTiming().getStepDurationsMs().forEach((step, ms) ->
-            System.out.printf("  %-28s %4d ms%n", step, ms));
-        System.out.println();
+        com.nullguard.bootstrap.ConsoleSummaryPrinter.formatSummary(result, 10, 5, true)
+                .forEach(System.out::println);
     }
 
     private void writeReports(FinalAnalysisResult result, Path outputDir, Path sourcePath) {
         try {
-            if (!Files.exists(outputDir)) {
-                Files.createDirectories(outputDir);
-            }
-            Path jsonFile = outputDir.resolve("nullguard-report-latest.json");
-            result.getVisualizations().writeJson(jsonFile);
-            Path openApiFile = outputDir.resolve("nullguard-openapi.json");
-            result.getVisualizations().writeOpenApiJson(openApiFile);
-            Path dotFile  = outputDir.resolve("nullguard-graph-latest.dot");
-            Files.writeString(dotFile, result.getVisualizations().getDotGraph());
-            Files.writeString(outputDir.resolve("nullguard-results.sarif"), result.getVisualizations().getSarif());
-            String timestamp = java.time.LocalDateTime.now()
-                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
             Path name = sourcePath == null ? null : sourcePath.toAbsolutePath().normalize().getFileName();
-            Path htmlFile = outputDir.resolve("nullguard-dashboard-latest.html");
-            HtmlDashboardRenderer.write(htmlFile, result, timestamp, name == null ? "project" : name.toString());
-            Files.copy(jsonFile, outputDir.resolve("nullguard-report-" + timestamp + ".json"),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            Files.copy(htmlFile, outputDir.resolve("nullguard-dashboard-" + timestamp + ".html"),
-                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            com.nullguard.bootstrap.RunHistory.write(outputDir);
+            com.nullguard.bootstrap.ReportWriter.writeAll(
+                    result, outputDir, name == null ? "project" : name.toString(), false);
             System.out.println("Reports written to: " + outputDir.toAbsolutePath());
         } catch (Exception e) {
             System.err.println("[NullGuard] WARNING: Failed to write reports – " + e.getMessage());

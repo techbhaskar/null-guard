@@ -62,24 +62,6 @@ public final class MethodAnalysisArtifacts {
     }
 
     /**
-     * The composed per-method risk breakdown produced by risk propagation.
-     *
-     * <p>Implemented by {@code com.nullguard.scoring.model.AdjustedRiskModel}; read by the
-     * analysis module's hotspot detector, which is why this cannot simply be a scoring type.
-     */
-    public interface AdjustedRiskSource {
-        double getIntrinsicRisk();
-
-        double getPropagatedRisk();
-
-        double getApiExposureWeight();
-
-        double getContractPenalty();
-
-        double getAdjustedRisk();
-    }
-
-    /**
      * How many API entry points can reach a method.
      *
      * <p>Implemented by {@code com.nullguard.analysis.model.ReachData}; read by the hotspot

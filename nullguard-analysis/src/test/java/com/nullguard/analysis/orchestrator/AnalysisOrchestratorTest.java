@@ -57,22 +57,17 @@ class AnalysisOrchestratorTest {
         var endpoints=orchestrator.getApiEndpointAnalyzer().getEndpoints();
         assertEquals(Set.of("/first","/second"),new HashSet<>(endpoints.stream().map(e->e.getPath()).toList()));
         assertTrue(endpoints.stream().allMatch(e->e.getHttpMethod().equals("GET") && e.getPropagationChain().contains("sample.Service#shared(String)")));
-        assertTrue(orchestrator.getHotspotDetector().isHotspotCandidate(60,2));
-        assertFalse(orchestrator.getHotspotDetector().isHotspotCandidate(60,1));
-        assertTrue(shared.getAdjustedRiskModel().isEmpty(),"Risk propagation belongs to the scoring module");
         assertEquals(original,Files.readString(root.resolve("Example.java")));
     }
 
     @Test void repeatedAnalysisIsDeterministicWithoutDuplicateEndpointsOrReachCounts() throws Exception {
         ProjectModel project=parse();
         var api=orchestrator.getApiEndpointAnalyzer();
-        var hotspot=orchestrator.getHotspotDetector();
         orchestrator.analyze(project,edges());
         var first=api.getEndpoints().stream().map(e->e.getEndpointId()+e.getPath()+e.getPropagationChain()).toList();
         int issueCount=((ContractModel)methods.get("sample.Service#shared(String)").getContractModel().orElseThrow()).getIssues().size();
         orchestrator.analyze(project,edges());
         assertSame(api,orchestrator.getApiEndpointAnalyzer());
-        assertSame(hotspot,orchestrator.getHotspotDetector());
         assertEquals(first,api.getEndpoints().stream().map(e->e.getEndpointId()+e.getPath()+e.getPropagationChain()).toList());
         assertEquals(2,methods.get("sample.Service#shared(String)").getReachData().orElseThrow().getCount());
         assertEquals(issueCount,((ContractModel)methods.get("sample.Service#shared(String)").getContractModel().orElseThrow()).getIssues().size());

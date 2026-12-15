@@ -5,12 +5,16 @@ import com.nullguard.analysis.model.ArchitecturalHotspot;
 import com.nullguard.analysis.orchestrator.AnalysisOrchestrator;
 import com.nullguard.callgraph.builder.BasicCallGraphBuilder;
 import com.nullguard.callgraph.model.GlobalCallGraph;
+import com.nullguard.core.model.Finding;
 import com.nullguard.core.model.ProjectModel;
 import com.nullguard.core.parser.JavaParserAstParser;
+import com.nullguard.openapi.OpenApiSpecGenerator;
+import com.nullguard.scoring.hotspot.HotspotDetector;
 import com.nullguard.scoring.model.AdjustedRiskModel;
 import com.nullguard.scoring.model.ProjectRiskSummary;
 import com.nullguard.scoring.propagation.FixpointRiskPropagationEngine;
 import com.nullguard.scoring.scoring.DefaultStabilityScorer;
+import com.nullguard.security.SastScanner;
 import com.nullguard.suggestions.engine.DefaultSuggestionEngine;
 import com.nullguard.visualization.export.DotGraphExporter;
 import com.nullguard.visualization.export.JsonGraphExporter;
@@ -53,6 +57,7 @@ public final class AnalysisPipeline {
     private final AnalysisOrchestrator            analysisOrchestrator;
     private final FixpointRiskPropagationEngine   riskPropagationEngine;
     private final DefaultStabilityScorer          stabilityScorer;
+    private final HotspotDetector                 hotspotDetector;
     private final DefaultSuggestionEngine         suggestionEngine;
     private final DefaultPropagationGraphBuilder  propagationGraphBuilder;
     private final JsonGraphExporter               jsonGraphExporter;
@@ -69,6 +74,7 @@ public final class AnalysisPipeline {
             AnalysisOrchestrator           analysisOrchestrator,
             FixpointRiskPropagationEngine  riskPropagationEngine,
             DefaultStabilityScorer         stabilityScorer,
+            HotspotDetector                hotspotDetector,
             DefaultSuggestionEngine        suggestionEngine,
             DefaultPropagationGraphBuilder propagationGraphBuilder,
             JsonGraphExporter              jsonGraphExporter,
@@ -81,6 +87,7 @@ public final class AnalysisPipeline {
         this.analysisOrchestrator   = Objects.requireNonNull(analysisOrchestrator);
         this.riskPropagationEngine  = Objects.requireNonNull(riskPropagationEngine);
         this.stabilityScorer        = Objects.requireNonNull(stabilityScorer);
+        this.hotspotDetector        = Objects.requireNonNull(hotspotDetector);
         this.suggestionEngine       = Objects.requireNonNull(suggestionEngine);
         this.propagationGraphBuilder = Objects.requireNonNull(propagationGraphBuilder);
         this.jsonGraphExporter      = Objects.requireNonNull(jsonGraphExporter);
@@ -130,8 +137,8 @@ public final class AnalysisPipeline {
         Map<String, AdjustedRiskModel> riskMap = timed(ctx, "risk-propagation",
                 () -> riskPropagationEngine.propagate(projectModel, callGraph, config.toScoringConfig(), apiEndpoints));
         ctx.setAdjustedRiskMap(riskMap);
-        analysisOrchestrator.getHotspotDetector().detect(projectModel);
-        var hotspotMethods = analysisOrchestrator.getHotspotDetector().getArchitecturalHotspots().stream()
+        hotspotDetector.detect(projectModel, riskMap);
+        var hotspotMethods = hotspotDetector.getArchitecturalHotspots().stream()
                 .map(ArchitecturalHotspot::getMethodRef).collect(java.util.stream.Collectors.toSet());
         for (ApiEndpointModel endpoint : apiEndpoints) {
             double endpointRisk = endpoint.getPropagationChain().stream()
@@ -157,7 +164,7 @@ public final class AnalysisPipeline {
 
         // â”€â”€ Step 5b: Collect Hotspots from Analysis result â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
         List<ArchitecturalHotspot> hotspots = timed(ctx, "hotspots",
-                () -> new ArrayList<>(analysisOrchestrator.getHotspotDetector().getArchitecturalHotspots()));
+                () -> new ArrayList<>(hotspotDetector.getArchitecturalHotspots()));
         ctx.setHotspots(hotspots);
 
         // â”€â”€ Step 6: Generate Suggestions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -190,7 +197,8 @@ public final class AnalysisPipeline {
             Map<String, Object> archSummary = StaticCodeAnalyzer.buildSummary(staticFindings);
             ReachableCveScanner.ScanOutcome cveOutcome = ReachableCveScanner.scan(
                     projectRoot, config, projectModel, callGraph, apiEndpoints);
-            Map<String, Object> sastSummary = SastScanner.scan(config);
+            Map<String, Object> sastSummary = SastScanner.scan(
+                    config.getSastClassDirectories(), config.getClasspathEntries());
 
             List<Finding> additionalFindings = new ArrayList<>(staticFindings.size() + cveOutcome.findings().size());
             additionalFindings.addAll(staticFindings);

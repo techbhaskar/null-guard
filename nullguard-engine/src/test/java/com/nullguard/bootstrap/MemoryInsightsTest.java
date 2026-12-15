@@ -38,6 +38,6 @@ class MemoryInsightsTest {
         assertTrue(html.contains("SpotBugs + FindSecBugs Static Application Security Testing"));
         assertTrue(html.contains("Confirmed leaks: unmeasured"));
         assertTrue(html.contains("Source allocation site counts"));
-        assertTrue(html.contains("table.innerHTML = '<thead><tr><th style=\"width:16%%\">Review signal</th><th style=\"width:30%%\">Source</th>"));
+        assertTrue(html.contains("table.innerHTML = '<thead><tr><th style=\"width:16%\">Review signal</th><th style=\"width:30%\">Source</th>"));
     }
 }

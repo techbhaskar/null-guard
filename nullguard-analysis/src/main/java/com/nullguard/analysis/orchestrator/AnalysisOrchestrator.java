@@ -4,7 +4,6 @@ import com.nullguard.core.model.ProjectModel;
 import com.nullguard.analysis.summary.MethodSummaryEngine;
 import com.nullguard.analysis.contract.ContractAnalyzer;
 import com.nullguard.analysis.api.ApiEndpointAnalyzer;
-import com.nullguard.analysis.hotspot.HotspotDetector;
 import com.nullguard.analysis.config.AnalysisConfig;
 
 import java.util.Map;
@@ -15,13 +14,11 @@ public class AnalysisOrchestrator {
     private final MethodSummaryEngine methodSummaryEngine;
     private final ContractAnalyzer contractAnalyzer;
     private final ApiEndpointAnalyzer apiEndpointAnalyzer;
-    private final HotspotDetector hotspotDetector;
 
     public AnalysisOrchestrator(AnalysisConfig config) {
         this.methodSummaryEngine = new MethodSummaryEngine(config);
         this.contractAnalyzer = new ContractAnalyzer(config);
         this.apiEndpointAnalyzer = new ApiEndpointAnalyzer(config);
-        this.hotspotDetector = new HotspotDetector(config);
     }
 
     /**
@@ -47,10 +44,6 @@ public class AnalysisOrchestrator {
         // isHotspotCandidate always failed and getArchitecturalHotspots() always returned empty.
         apiEndpointAnalyzer.getReachTracker().applyTo(project);
 
-    }
-
-    public HotspotDetector getHotspotDetector() {
-        return hotspotDetector;
     }
 
     public ApiEndpointAnalyzer getApiEndpointAnalyzer() {

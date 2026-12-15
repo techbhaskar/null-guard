@@ -66,13 +66,13 @@ public final class BasicCallGraphBuilder implements CallGraphBuilder {
                         if (!mth.getSemanticCallSites().isEmpty()) {
                             for (SemanticCallSite site : mth.getSemanticCallSites()) {
                                 String calledName = site.getWrittenName();
-                                if (isGetterOrSetter(calledName)) continue;
 
                                 ResolvedCallTarget resolvedTarget =
                                         site.getResolvedTarget().orElse(null);
                                 List<String> targets = resolvedTarget == null
                                         ? List.of()
                                         : resolver.resolveAll(project, resolvedTarget);
+                                if (targets.isEmpty() && isGetterOrSetter(calledName)) continue;
                                 String externalName = resolvedTarget == null
                                         ? calledName
                                         : resolvedTarget.qualifiedSignature();

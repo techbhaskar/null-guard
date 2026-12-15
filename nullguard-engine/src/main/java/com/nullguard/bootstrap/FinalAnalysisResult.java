@@ -2,6 +2,7 @@ package com.nullguard.bootstrap;
 
 import com.nullguard.analysis.model.ApiEndpointModel;
 import com.nullguard.analysis.model.ArchitecturalHotspot;
+import com.nullguard.core.model.Finding;
 import com.nullguard.scoring.model.ProjectRiskSummary;
 import com.nullguard.suggestions.model.Suggestion;
 

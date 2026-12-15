@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nullguard.security.SastScanner;
 import javax.tools.ToolProvider;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -17,7 +18,7 @@ class SastScannerTest {
 
     @Test
     void reportsExplicitlyWhenNoCompiledClassesAreConfigured() {
-        Map<String, Object> result = SastScanner.scan(NullGuardConfig.defaults().osvOnlineLookup(false).build());
+        Map<String, Object> result = SastScanner.scan(List.of(), List.of());
 
         assertEquals("NOT_RUN", result.get("status"));
         assertEquals(List.of(), result.get("findings"));
@@ -26,9 +27,7 @@ class SastScannerTest {
 
     @Test
     void reportsExplicitlyWhenConfiguredClassesAreUnavailable() {
-        Map<String, Object> result = SastScanner.scan(NullGuardConfig.defaults().osvOnlineLookup(false)
-                .sastClassDirectories(List.of(root.resolve("not-compiled")))
-                .build());
+        Map<String, Object> result = SastScanner.scan(List.of(root.resolve("not-compiled")), List.of());
 
         assertEquals("NOT_RUN", result.get("status"));
         assertTrue(((String) result.get("reason")).contains("class directory is unavailable"));

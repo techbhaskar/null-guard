@@ -55,6 +55,7 @@ class Analyzer:
         self.report = True
         self.file = ""
         self.lines = []
+        self.file_lines = {}
         self.returns = []
         self.current = "<module>"
         self.module = ""
@@ -282,7 +283,7 @@ class Analyzer:
 
     def analyze_function(self, module, file, function, report):
         self.module, self.file, self.current, self.report = module, file, function.name, report
-        self.lines = (pathlib.Path(self.request["root"])/file).read_text(encoding="utf-8").splitlines()
+        self.lines = self.file_lines.get(file, [])
         state = {}
         positional = function.args.posonlyargs+function.args.args
         default_none = {p.arg for p,d in zip(positional[-len(function.args.defaults):], function.args.defaults) if isinstance(d, ast.Constant) and d.value is None} if function.args.defaults else set()
@@ -303,6 +304,7 @@ class Analyzer:
             path = pathlib.Path(self.request["root"])/file
             try:
                 text = path.read_text(encoding="utf-8-sig")
+                self.file_lines[file] = text.splitlines()
                 tree = ast.parse(text, filename=file, type_comments=True)
                 symtable.symtable(text, file, "exec")
                 module = str(pathlib.PurePosixPath(file).with_suffix("")).replace("/", ".")

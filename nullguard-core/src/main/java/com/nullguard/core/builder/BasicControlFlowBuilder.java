@@ -340,9 +340,17 @@ public final class BasicControlFlowBuilder implements ControlFlowBuilder {
 
         for (SwitchEntry entry : stmt.getEntries()) {
             if (entry.getLabels().isEmpty()) hasDefault = true;
-            List<Flow> entryIn = merge(List.of(new Flow(selector, EdgeType.TRUE_BRANCH)), fallThrough);
+            boolean arrow = entry.getType() != SwitchEntry.Type.STATEMENT_GROUP;
+            List<Flow> entryIn = arrow
+                    ? List.of(new Flow(selector, EdgeType.TRUE_BRANCH))
+                    : merge(List.of(new Flow(selector, EdgeType.TRUE_BRANCH)), fallThrough);
             List<Flow> entryOut = walkSequence(entry.getStatements(), ctx, entryIn);
-            fallThrough = entryOut;   // Java switch entries fall through unless they break
+            if (arrow) {
+                exits.addAll(entryOut);
+                fallThrough = List.of();
+            } else {
+                fallThrough = entryOut;   // Classic switch statement groups fall through unless they break
+            }
         }
         exits.addAll(fallThrough);
 

@@ -6,6 +6,7 @@ import com.nullguard.analysis.model.ApiEndpointModel;
 import com.nullguard.callgraph.model.GlobalCallGraph;
 import com.nullguard.core.cfg.ControlFlowNode;
 import com.nullguard.core.model.ClassModel;
+import com.nullguard.core.model.Finding;
 import com.nullguard.core.model.MethodIds;
 import com.nullguard.core.model.MethodModel;
 import com.nullguard.core.model.ModuleModel;
@@ -153,7 +154,9 @@ public final class ReachableCveScanner {
             GlobalCallGraph callGraph,
             List<ApiEndpointModel> endpoints) {
 
-        return scan(projectRoot, config, project, callGraph, endpoints, new OsvClient());
+        try (OsvClient osv = new OsvClient()) {
+            return scan(projectRoot, config, project, callGraph, endpoints, osv);
+        }
     }
 
     static ScanOutcome scan(Path projectRoot, NullGuardConfig config, ProjectModel project,

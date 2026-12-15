@@ -4,7 +4,7 @@ on:
   push:
     branches: [master, codex/multilanguage-preview, 'codex/release-*']
   pull_request:
-    paths: ['pom.xml', '**/pom.xml', 'language-packs/**', '**/multilang/**', 'scripts/*language*', 'scripts/tests/**']
+    paths: ['pom.xml', '**/pom.xml', 'language-packs/**', '**/multilang/**', 'docs/multilang/**', 'scripts/*language*', 'scripts/validate_multilang.py', 'scripts/tests/**']
 permissions:
   contents: read
 jobs:
@@ -41,6 +41,9 @@ jobs:
       - run: dotnet build language-packs/csharp/NullGuard.CSharp.csproj -p:RestoreLockedMode=true -o language-packs/csharp/bin
       - run: python -m unittest discover -s scripts/tests -v
       - run: python scripts/build_language_packs.py
+      - run: |
+          java -jar nullguard-cli/target/nullguard-cli-2.0.1-jar-with-dependencies.jar examples/multilang/java --languages=java --output=target/multilang-java-check
+          python scripts/validate_multilang.py target/multilang-java-check/nullguard-report-latest.json
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-preview-packs-${{ matrix.os }}

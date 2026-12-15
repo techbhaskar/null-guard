@@ -18,7 +18,8 @@
       "const": "1.0"
     },
     "analyzerVersion": {
-      "const": "2.0.0"
+      "type": "string",
+      "pattern": "^2\\.0\\.[0-9]+$"
     },
     "project": {
       "type": "string"

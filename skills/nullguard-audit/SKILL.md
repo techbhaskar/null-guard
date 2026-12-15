@@ -1,14 +1,14 @@
 ---
 name: nullguard-audit
-description: Run NullGuard audits for Java, C#/.NET, Python, JavaScript and TypeScript projects, investigate findings, apply requested fixes with tests, and configure GitHub Actions. Use for NullGuard analysis, null-risk triage, or its CI adoption in single-language and mixed repositories.
+description: Run NullGuard audits for Java, C#/.NET, Python, JavaScript, TypeScript, Go and Rust projects, investigate findings, apply requested fixes with tests, and configure GitHub Actions. Use for NullGuard analysis, null-risk triage, or its CI adoption in single-language and mixed repositories.
 license: MIT
 ---
 
 # NullGuard audit
 
-Requires Python 3.10+ for helpers and Java 21 for the analyzer. Language packs additionally require Python 3.11+, Node 22+, or .NET 10 as appropriate. Agents need local file and command execution access.
+Requires Python 3.10+ for helpers and Java 21 for the analyzer. Language packs additionally require Python 3.11+, Node 22+, .NET 10, Go, or Rust as appropriate. Agents need local file and command execution access.
 
-Turn NullGuard output into source-verified findings and, when requested, tested fixes or CI adoption. Support Java, C#/.NET, Python, JavaScript/JSX and TypeScript/TSX. C# support does not include VB or F#.
+Turn NullGuard output into source-verified findings and, when requested, tested fixes or CI adoption. Support Java, C#/.NET, Python, JavaScript/JSX, TypeScript/TSX, Go and Rust. C# support does not include VB or F#.
 
 ## Select and run
 
@@ -21,7 +21,7 @@ Turn NullGuard output into source-verified findings and, when requested, tested 
    python scripts/run_nullguard.py --project /absolute/project --build-tool cli --cli-jar /absolute/nullguard-cli.jar --languages auto
    ```
 
-   Supply the repository root for mixed analysis. The helper is report-only and does not edit project configuration. Use `--languages java` with native Maven/Gradle, and explicit `--build-tool maven` or `gradle` for ambiguous roots. The default `--languages auto` means all five supported languages and requires `--cli-jar`; it must not silently audit only Java. CLI runs default to a fresh directory under `nullguard-out/`; an explicitly supplied `--output` directory must be empty. Missing packs require explicit provisioning; scanning must not install packs or restore application dependencies. If scripts cannot be accessed, use the equivalent native commands in setup.
+   Supply the repository root for mixed analysis. The helper is report-only and does not edit project configuration. Use `--languages java` with native Maven/Gradle, and explicit `--build-tool maven` or `gradle` for ambiguous roots. The default `--languages auto` means all seven supported languages and requires `--cli-jar`; it must not silently audit only Java. CLI runs default to a fresh directory under `nullguard-out/`; an explicitly supplied `--output` directory must be empty. Missing packs require explicit provisioning; scanning must not install packs or restore application dependencies. If scripts cannot be accessed, use the equivalent native commands in setup.
 4. Read fresh JSON reports and [interpretation guidance](references/reports.md). A nonzero run may retain useful partial reports, but it must remain visibly unsuccessful. Missing reports, empty sources, unsupported schemas or unknown coverage are not clean audits.
 
 ## Investigate and fix

@@ -24,8 +24,7 @@ import java.util.Objects;
  *   <li>{@code adjustedRisk}        – clamped sum of all four components</li>
  * </ul>
  */
-public final class AdjustedRiskModel
-        implements com.nullguard.core.spi.MethodAnalysisArtifacts.AdjustedRiskSource {
+public final class AdjustedRiskModel {
 
     private final double              intrinsicRisk;
     private final double              propagatedRisk;
@@ -69,11 +68,11 @@ public final class AdjustedRiskModel
         this(intrinsicRisk, propagatedRisk, 0.0, 0.0, adjustedRisk, riskLevel);
     }
 
-    @Override public double getIntrinsicRisk()     { return intrinsicRisk; }
-    @Override public double getPropagatedRisk()    { return propagatedRisk; }
-    @Override public double getApiExposureWeight() { return apiExposureWeight; }
-    @Override public double getContractPenalty()   { return contractPenalty; }
-    @Override public double getAdjustedRisk()      { return adjustedRisk; }
+    public double getIntrinsicRisk()     { return intrinsicRisk; }
+    public double getPropagatedRisk()    { return propagatedRisk; }
+    public double getApiExposureWeight() { return apiExposureWeight; }
+    public double getContractPenalty()   { return contractPenalty; }
+    public double getAdjustedRisk()      { return adjustedRisk; }
     public RiskLevel getRiskLevel()          { return riskLevel; }
     public java.util.List<com.nullguard.scoring.model.ImpactChain> getImpactMap() { return impactMap; }
 

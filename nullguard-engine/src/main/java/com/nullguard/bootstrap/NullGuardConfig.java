@@ -1,9 +1,11 @@
 package com.nullguard.bootstrap;
 
 import com.nullguard.analysis.config.AnalysisConfig;
+import com.nullguard.openapi.OpenApiOptions;
 import com.nullguard.scoring.config.ScoringConfig;
 
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.List;
 
@@ -194,7 +196,7 @@ public final class NullGuardConfig {
         public Builder maxScoringIterations(int v)     { this.maxScoringIterations    = v; return this; }
         public Builder highRiskThreshold(int v)        { this.highRiskThreshold       = v; return this; }
         public Builder failBuild(boolean v)            { this.failBuild               = v; return this; }
-        public Builder failThreshold(String v)         { this.failThreshold           = v; return this; }
+        public Builder failThreshold(String v)         { this.failThreshold           = normalizeThreshold(v); return this; }
         public Builder outputDirectory(Path v)         { this.outputDirectory         = v; return this; }
         public Builder selectedSourceFiles(List<Path> v) { selectedSourceFiles = List.copyOf(v); return this; }
         public Builder sourceRoots(List<Path> v) {
@@ -218,6 +220,7 @@ public final class NullGuardConfig {
             if (!Double.isFinite(hotspotRiskThreshold) || hotspotRiskThreshold < 0 || hotspotRiskThreshold > 100)
                 throw new IllegalArgumentException("hotspotRiskThreshold must be within [0, 100]");
             if (hotspotReachThreshold < 1) throw new IllegalArgumentException("hotspotReachThreshold must be >= 1");
+            this.failThreshold = normalizeThreshold(this.failThreshold);
             if (!List.of("LOW", "MODERATE", "HIGH", "CRITICAL").contains(failThreshold))
                 throw new IllegalArgumentException("Unknown failThreshold: " + failThreshold);
             NullGuardConfig config = new NullGuardConfig(this);
@@ -226,6 +229,12 @@ public final class NullGuardConfig {
             // error part-way through a run rather than as a bad-arguments error at startup.
             config.toScoringConfig();
             return config;
+        }
+
+        public static String normalizeThreshold(String value) {
+            if (value == null) return null;
+            String normalized = value.trim().toUpperCase(Locale.ROOT);
+            return "MEDIUM".equals(normalized) ? "MODERATE" : normalized;
         }
     }
 }

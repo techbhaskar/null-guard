@@ -108,7 +108,7 @@ public class NullGuardMojo extends AbstractMojo {
     public void execute() throws MojoExecutionException, MojoFailureException {
 
         getLog().info("-------------------------------------------------------");
-        getLog().info(" NullGuard: Stability Intelligence Engine (v1.0)");
+        getLog().info(" NullGuard: Stability Intelligence Engine (v2.0.1)");
         getLog().info("-------------------------------------------------------");
         getLog().info("Analyzing project : " + project.getName());
         getLog().info("Source directory  : " + project.getBuild().getSourceDirectory());
@@ -179,79 +179,21 @@ public class NullGuardMojo extends AbstractMojo {
     // ── Private helpers ───────────────────────────────────────────────────────
 
     private void writeOutputs(FinalAnalysisResult result, Path outputDir) throws Exception {
-        File dir = outputDir.toFile();
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
-
-        String timestamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
-        String dotContent  = result.getVisualizations().getDotGraph();
-        Files.writeString(outputDir.resolve("nullguard-results.sarif"), result.getVisualizations().getSarif());
-
-        // ── JSON (streamed; the report can be hundreds of MB on large services) ──
-        Path jsonFile = outputDir.resolve("nullguard-report-" + timestamp + ".json");
-        Path jsonLatest = outputDir.resolve("nullguard-report-latest.json");
-        result.getVisualizations().writeJson(jsonLatest);
-        Files.copy(jsonLatest, jsonFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-
-        // ── OpenAPI 3.0 Spec ──────────────────────────────────────────────────
-        Path openApiLatest = outputDir.resolve("nullguard-openapi.json");
-        result.getVisualizations().writeOpenApiJson(openApiLatest);
-
-        // ── DOT ───────────────────────────────────────────────────────────────
-        Path dotFile  = outputDir.resolve("nullguard-graph-" + timestamp + ".dot");
-        Path dotLatest = outputDir.resolve("nullguard-graph-latest.dot");
-        Files.writeString(dotFile, dotContent);
-        Files.writeString(dotLatest, dotContent);
-
-        // ── HTML Dashboard ────────────────────────────────────────────────────
-        Path htmlFile   = outputDir.resolve("nullguard-dashboard-" + timestamp + ".html");
-        Path htmlLatest = outputDir.resolve("nullguard-dashboard-latest.html");
-        HtmlDashboardRenderer.write(htmlLatest, result, timestamp, project.getName());
-        Files.copy(htmlLatest, htmlFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        com.nullguard.bootstrap.RunHistory.write(outputDir);
-
-        getLog().info("JSON report    → " + jsonLatest.toAbsolutePath());
-        getLog().info("OpenAPI spec   → " + openApiLatest.toAbsolutePath());
-        getLog().info("HTML dashboard → " + htmlLatest.toAbsolutePath());
+        var written = com.nullguard.bootstrap.ReportWriter.writeAll(
+                result, outputDir, project.getName(), true);
+        getLog().info("JSON report    → " + written.jsonLatest().toAbsolutePath());
+        getLog().info("OpenAPI spec   → " + written.openApiLatest().toAbsolutePath());
+        getLog().info("HTML dashboard → " + written.htmlLatest().toAbsolutePath());
     }
 
     private void printSummary(FinalAnalysisResult result) {
-        var summary = result.getRiskSummary();
-        getLog().info("┌─────────────────────────────────────────┐");
-        getLog().info("│  NullGuard Analysis Summary              │");
-        getLog().info("├─────────────────────────────────────────┤");
-        if (!summary.isAvailable()) {
-            // Nothing was scored. Warn instead of reporting a grade, so a broken analysis
-            // cannot be mistaken for a passing build.
+        if (!result.getRiskSummary().isAvailable()) {
             getLog().warn("NullGuard produced no data: no methods were scored. This usually means "
                         + "sources failed to parse or no CFGs were built - it does NOT mean the "
                         + "project is risk-free.");
-            getLog().info("└─────────────────────────────────────────┘");
-            return;
         }
-        getLog().info(String.format("│  Grade           : %-20s │", summary.getGrade()));
-        getLog().info(String.format("│  Stability Index : %-20.2f │", summary.getStabilityIndex()));
-        getLog().info(String.format("│  Total Methods   : %-20d │", summary.getTotalMethods()));
-        getLog().info(String.format("│  High Risk Meth. : %-20d │", summary.getHighRiskMethods()));
-        getLog().info(String.format("│  API Endpoints   : %-20d │", result.getApiEndpoints().size()));
-        getLog().info(String.format("│  Hotspots        : %-20d │", result.getHotspots().size()));
-        getLog().info(String.format("│  Suggestions     : %-20d │", result.getSuggestions().size()));
-        getLog().info(String.format("│  Pipeline time   : %-18dms │", result.getTiming().getTotalPipelineDurationMs()));
-        getLog().info("└─────────────────────────────────────────┘");
-
-        if (!result.getHotspots().isEmpty()) {
-            getLog().info("Top Architectural Hotspots:");
-            result.getHotspots().stream().limit(5).forEach(h ->
-                getLog().info(String.format("  [%s] %s (score=%.2f)",
-                        h.getSeverity(), h.getMethodRef(), h.getHotspotScore())));
-        }
-
-        if (!result.getSuggestions().isEmpty()) {
-            getLog().info("Top Suggestions:");
-            result.getSuggestions().stream().limit(3).forEach(s ->
-                getLog().info("  → " + s.getMessage()));
-        }
+        com.nullguard.bootstrap.ConsoleSummaryPrinter.formatSummary(result, 5, 3, false)
+                .forEach(getLog()::info);
     }
 
 }

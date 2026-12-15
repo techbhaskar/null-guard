@@ -4,6 +4,7 @@ import com.nullguard.analysis.model.ApiEndpointModel;
 import com.nullguard.callgraph.model.GlobalCallGraph;
 import com.nullguard.core.model.ClassModel;
 import com.nullguard.core.model.FieldModel;
+import com.nullguard.core.model.Finding;
 import com.nullguard.core.model.MethodFinding;
 import com.nullguard.core.model.MethodIds;
 import com.nullguard.core.model.MethodModel;
@@ -11,6 +12,7 @@ import com.nullguard.core.model.ModuleModel;
 import com.nullguard.core.model.PackageModel;
 import com.nullguard.core.model.ProjectModel;
 import com.nullguard.core.model.SourceLocation;
+import com.nullguard.openapi.OpenApiSpecGenerator;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;

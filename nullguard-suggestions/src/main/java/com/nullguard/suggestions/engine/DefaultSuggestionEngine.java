@@ -27,36 +27,38 @@ import java.util.Map;
 import java.util.Optional;
 
 public class DefaultSuggestionEngine implements SuggestionEngine {
-    
+
+    private final List<SuggestionRule> customRules;
+
+    public DefaultSuggestionEngine() {
+        this.customRules = null;
+    }
+
+    public DefaultSuggestionEngine(List<SuggestionRule> rules) {
+        this.customRules = List.copyOf(rules);
+    }
+
     @Override
     public List<Suggestion> generate(ProjectModel project, Map<String, AdjustedRiskModel> riskMap, GlobalCallGraph callGraph) {
         Map<String, MethodSummary> summaries = new HashMap<>();
-        
-        for (ModuleModel mod : project.getModules().values()) {
-            for (PackageModel pkg : mod.getPackages().values()) {
-                for (ClassModel cls : pkg.getClasses().values()) {
-                    for (MethodModel m : cls.getMethods().values()) {
-                        // MUST use the canonical id. This previously prefixed mod.getModuleName(),
-                        // which no other module does, so summaries.get(methodId) below could never
-                        // hit and generate() returned an empty list for every project.
-                        String methodId = MethodIds.of(pkg, cls, m);
-                        m.getMethodSummary().ifPresent(obj -> {
-                            if (obj instanceof MethodSummary) {
-                                summaries.put(methodId, (MethodSummary) obj);
-                            }
-                        });
-                    }
+
+        for (Map.Entry<String, MethodModel> entry : project.indexMethods().entrySet()) {
+            entry.getValue().getMethodSummary().ifPresent(obj -> {
+                if (obj instanceof MethodSummary summary) {
+                    summaries.put(entry.getKey(), summary);
                 }
-            }
+            });
         }
-        
-        List<SuggestionRule> rules = Arrays.asList(
-                new NullGuardRule(),
-                new ReturnContractRule(),
-                new ExternalValidationRule(callGraph),
-                new BlastRadiusRefactorRule(),
-                new RiskIsolationRule(callGraph)
-        );
+
+        List<SuggestionRule> rules = customRules != null
+                ? customRules
+                : Arrays.asList(
+                        new NullGuardRule(),
+                        new ReturnContractRule(),
+                        new ExternalValidationRule(callGraph),
+                        new BlastRadiusRefactorRule(),
+                        new RiskIsolationRule(callGraph)
+                );
         
         List<Suggestion> rawSuggestions = new ArrayList<>();
         

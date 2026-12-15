@@ -1,5 +1,7 @@
 package com.nullguard.bootstrap;
 
+import com.nullguard.core.model.Finding;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nullguard.core.model.*;
 import com.nullguard.suggestions.model.*;

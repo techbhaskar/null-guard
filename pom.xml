@@ -37,7 +37,10 @@
         <module>nullguard-scoring</module>
         <module>nullguard-suggestions</module>
         <module>nullguard-visualization</module>
+        <module>nullguard-security</module>
+        <module>nullguard-openapi</module>
         <module>nullguard-engine</module>
+        <module>nullguard-multilang</module>
         <module>nullguard-cli</module>
         <module>nullguard-maven-plugin</module>
         <module>nullguard-coverage</module>
@@ -83,9 +86,6 @@
                 <configuration>
                     <includes>
                         <include>com/nullguard/**</include>
-                        <include>com/arinits/**</include>
-                        <include>com.nullguard.*</include>
-                        <include>com.arinits.*</include>
                     </includes>
                 </configuration>
                 <executions>

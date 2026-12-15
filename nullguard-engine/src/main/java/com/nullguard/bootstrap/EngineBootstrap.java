@@ -3,6 +3,7 @@ package com.nullguard.bootstrap;
 import com.nullguard.analysis.orchestrator.AnalysisOrchestrator;
 import com.nullguard.callgraph.builder.BasicCallGraphBuilder;
 import com.nullguard.core.parser.JavaParserAstParser;
+import com.nullguard.scoring.hotspot.HotspotDetector;
 import com.nullguard.scoring.propagation.FixpointRiskPropagationEngine;
 import com.nullguard.scoring.scoring.DefaultStabilityScorer;
 import com.nullguard.suggestions.engine.DefaultSuggestionEngine;
@@ -86,6 +87,9 @@ public final class EngineBootstrap {
         DefaultStabilityScorer stabilityScorer =
                 new DefaultStabilityScorer();
 
+        HotspotDetector hotspotDetector =
+                new HotspotDetector(config.toAnalysisConfig());
+
         // ── Layer 5: Suggestions (depends on core + analysis + callgraph + scoring) ──
         DefaultSuggestionEngine suggestionEngine =
                 new DefaultSuggestionEngine();
@@ -108,6 +112,7 @@ public final class EngineBootstrap {
                 analysisOrchestrator,
                 riskPropagationEngine,
                 stabilityScorer,
+                hotspotDetector,
                 suggestionEngine,
                 propagationGraphBuilder,
                 jsonGraphExporter,

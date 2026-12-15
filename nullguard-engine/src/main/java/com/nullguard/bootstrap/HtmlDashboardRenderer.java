@@ -19,7 +19,8 @@ public final class HtmlDashboardRenderer {
     /** Streams the dashboard to {@code file} without materialising the report as a String. */
     public static void write(java.nio.file.Path file, FinalAnalysisResult result, String timestamp, String projectName)
             throws java.io.IOException {
-        SwaggerUiReport.write(file.toAbsolutePath().getParent(), result.getVisualizations());
+        com.nullguard.openapi.SwaggerUiReport.write(
+                file.toAbsolutePath().getParent(), result.getVisualizations().getOpenApiSpec());
         try (java.io.Writer out = java.nio.file.Files.newBufferedWriter(file, java.nio.charset.StandardCharsets.UTF_8)) {
             write(out, result, timestamp, projectName);
         }
@@ -1222,7 +1223,7 @@ public final class HtmlDashboardRenderer {
               const visible = sites.filter(s => Object.values(s).join(' ').toLowerCase().includes(query));
               const table = document.getElementById('memoryTable');
               table.classList.add('memory-table');
-              table.innerHTML = '<thead><tr><th style="width:16%%">Review signal</th><th style="width:30%%">Source</th><th style="width:22%%">Symbol / enclosing method</th><th style="width:32%%">Review guidance</th></tr></thead><tbody>' + visible.map(s => `<tr><td>${esc(s.kind)}</td><td>${esc(s.location)}</td><td>${esc(s.symbol)}</td><td>${esc(s.guidance)}</td></tr>`).join('') + (visible.length ? '' : '<tr><td colspan="4">No matching source sites.</td></tr>') + '</tbody>';
+              table.innerHTML = '<thead><tr><th style="width:16%">Review signal</th><th style="width:30%">Source</th><th style="width:22%">Symbol / enclosing method</th><th style="width:32%">Review guidance</th></tr></thead><tbody>' + visible.map(s => `<tr><td>${esc(s.kind)}</td><td>${esc(s.location)}</td><td>${esc(s.symbol)}</td><td>${esc(s.guidance)}</td></tr>`).join('') + (visible.length ? '' : '<tr><td colspan="4">No matching source sites.</td></tr>') + '</tbody>';
             }
 
             function renderCoverageAndFixes() {

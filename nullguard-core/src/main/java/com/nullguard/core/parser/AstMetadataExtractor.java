@@ -47,6 +47,45 @@ public final class AstMetadataExtractor {
             "JarFile", "ZipFile", "ZipInputStream", "ZipOutputStream", "FileChannel", "RandomAccessFile"
     );
 
+    private static final java.util.Map<String, Integer> HTTP_STATUS_CODES = java.util.Map.ofEntries(
+            java.util.Map.entry("CONTINUE", 100),
+            java.util.Map.entry("SWITCHING_PROTOCOLS", 101),
+            java.util.Map.entry("OK", 200),
+            java.util.Map.entry("CREATED", 201),
+            java.util.Map.entry("ACCEPTED", 202),
+            java.util.Map.entry("NON_AUTHORITATIVE_INFORMATION", 203),
+            java.util.Map.entry("NO_CONTENT", 204),
+            java.util.Map.entry("RESET_CONTENT", 205),
+            java.util.Map.entry("PARTIAL_CONTENT", 206),
+            java.util.Map.entry("MOVED_PERMANENTLY", 301),
+            java.util.Map.entry("FOUND", 302),
+            java.util.Map.entry("SEE_OTHER", 303),
+            java.util.Map.entry("NOT_MODIFIED", 304),
+            java.util.Map.entry("TEMPORARY_REDIRECT", 307),
+            java.util.Map.entry("PERMANENT_REDIRECT", 308),
+            java.util.Map.entry("BAD_REQUEST", 400),
+            java.util.Map.entry("UNAUTHORIZED", 401),
+            java.util.Map.entry("PAYMENT_REQUIRED", 402),
+            java.util.Map.entry("FORBIDDEN", 403),
+            java.util.Map.entry("NOT_FOUND", 404),
+            java.util.Map.entry("METHOD_NOT_ALLOWED", 405),
+            java.util.Map.entry("NOT_ACCEPTABLE", 406),
+            java.util.Map.entry("REQUEST_TIMEOUT", 408),
+            java.util.Map.entry("CONFLICT", 409),
+            java.util.Map.entry("GONE", 410),
+            java.util.Map.entry("PRECONDITION_FAILED", 412),
+            java.util.Map.entry("PAYLOAD_TOO_LARGE", 413),
+            java.util.Map.entry("UNSUPPORTED_MEDIA_TYPE", 415),
+            java.util.Map.entry("UNPROCESSABLE_ENTITY", 422),
+            java.util.Map.entry("LOCKED", 423),
+            java.util.Map.entry("TOO_MANY_REQUESTS", 429),
+            java.util.Map.entry("INTERNAL_SERVER_ERROR", 500),
+            java.util.Map.entry("NOT_IMPLEMENTED", 501),
+            java.util.Map.entry("BAD_GATEWAY", 502),
+            java.util.Map.entry("SERVICE_UNAVAILABLE", 503),
+            java.util.Map.entry("GATEWAY_TIMEOUT", 504)
+    );
+
     private AstMetadataExtractor() {}
 
     /** Preserve every literal mapping variant, not just the first array element. */
@@ -201,11 +240,7 @@ public final class AstMetadataExtractor {
                 String raw = value == null ? "INTERNAL_SERVER_ERROR" : (value.isStringLiteralExpr()
                         ? value.asStringLiteralExpr().getValue() : value.toString()).replaceAll(".*\\.", "").toUpperCase(Locale.ROOT);
                 if (raw.matches("[1-5][0-9]{2}")) return Integer.parseInt(raw);
-                Integer code = java.util.Map.ofEntries(java.util.Map.entry("OK", 200), java.util.Map.entry("CREATED", 201),
-                        java.util.Map.entry("ACCEPTED", 202), java.util.Map.entry("NO_CONTENT", 204), java.util.Map.entry("NOT_MODIFIED", 304),
-                        java.util.Map.entry("BAD_REQUEST", 400), java.util.Map.entry("UNAUTHORIZED", 401), java.util.Map.entry("FORBIDDEN", 403),
-                        java.util.Map.entry("NOT_FOUND", 404), java.util.Map.entry("CONFLICT", 409), java.util.Map.entry("INTERNAL_SERVER_ERROR", 500),
-                        java.util.Map.entry("SERVICE_UNAVAILABLE", 503)).get(raw);
+                Integer code = HTTP_STATUS_CODES.get(raw);
                 if (code != null) return code;
                 throw new IllegalArgumentException("Unsupported @ResponseStatus: " + ann);
             }

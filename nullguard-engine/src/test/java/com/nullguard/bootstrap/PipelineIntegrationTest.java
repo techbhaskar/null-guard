@@ -68,7 +68,7 @@ class PipelineIntegrationTest {
     }
     @Test void thresholdsAreOnPercentageScaleAndRejectInvalidConfiguration() {
         var config = NullGuardConfig.defaults().osvOnlineLookup(false).build().toAnalysisConfig();
-        var detector = new com.nullguard.analysis.hotspot.HotspotDetector(config);
+        var detector = new com.nullguard.scoring.hotspot.HotspotDetector(config);
         assertFalse(detector.isHotspotCandidate(0.8, 5));
         assertFalse(detector.isHotspotCandidate(69, 5));
         assertTrue(detector.isHotspotCandidate(70, 5));

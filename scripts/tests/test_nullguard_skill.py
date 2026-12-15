@@ -50,7 +50,7 @@ def pack_report():
 class LanguageSelectionTests(unittest.TestCase):
     def test_auto_covers_requested_languages_without_other_packs(self):
         self.assertEqual(runner.parse_languages("auto"),
-                         ["java", "python", "javascript", "typescript", "csharp"])
+                         ["java", "python", "javascript", "typescript", "csharp", "go", "rust"])
 
     def test_language_aliases(self):
         self.assertEqual(runner.parse_languages("dotnet,js,ts"),
@@ -58,7 +58,7 @@ class LanguageSelectionTests(unittest.TestCase):
         self.assertEqual(runner.parse_languages("c#"), ["csharp"])
 
     def test_invalid_language_or_empty_selection_is_rejected(self):
-        for value in ("", "python,", "auto,python", "ruby", "go", "rust"):
+        for value in ("", "python,", "auto,python", "ruby", "kotlin"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 runner.parse_languages(value)
 
@@ -250,7 +250,7 @@ class RunnerExecutionTests(unittest.TestCase):
     def test_mixed_run_requests_all_five_languages_and_emits_report_paths(self):
         code, output, command = self.invoke_cli(pack_report())
         self.assertEqual(code, 0)
-        self.assertIn("--languages=java,python,javascript,typescript,csharp", command)
+        self.assertIn("--languages=java,python,javascript,typescript,csharp,go,rust", command)
         self.assertEqual(output["reports"][0]["schemaVersion"], "2.0")
         self.assertTrue(output["reports"][0]["path"].endswith(runner.REPORT))
         self.assertFalse(any(arg.startswith("--fail") for arg in command))

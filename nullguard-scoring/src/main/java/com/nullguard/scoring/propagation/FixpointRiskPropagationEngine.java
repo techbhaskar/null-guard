@@ -21,13 +21,13 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
 
-    private static final org.slf4j.Logger LOG =
-            org.slf4j.LoggerFactory.getLogger(FixpointRiskPropagationEngine.class);
+    private record CalleeContribution(String callee, double contribution) {}
 
     /**
      * After propagate() completes, this map holds the per-method explanation:
@@ -51,27 +51,17 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
         FailureImpactAnalyzer impactAnalyzer = new FailureImpactAnalyzer();
         Map<String, List<ImpactChain>> fullImpactMap = impactAnalyzer.analyze(callGraph, endpoints);
 
+        Map<String, MethodModel> methodModelIndex = project.indexMethods();
         Map<String, Double> intrinsicRiskMap = new LinkedHashMap<>();
-        
-        for (ModuleModel mod : project.getModules().values()) {
-            for (PackageModel pkg : mod.getPackages().values()) {
-                for (ClassModel cls : pkg.getClasses().values()) {
-                    for (MethodModel m : cls.getMethods().values()) {
-                        String methodId = MethodIds.of(pkg, cls, m);
-                        // Typed read view from nullguard-core. This was two nested reflective
-                        // probes with a swallowed catch that fell back to 0.0, so renaming
-                        // MethodSummary.getIntrinsicRiskScore() would silently zero every risk
-                        // score in the product with no compile error and no failing test.
-                        m.getMethodSummary().ifPresent(summary -> {
-                            double risk = summary.getIntrinsicRiskScore();
-                            if (risk > 0.0) {
-                                intrinsicRiskMap.put(methodId, risk);
-                            }
-                        });
 
-                    }
+        for (Map.Entry<String, MethodModel> entry : methodModelIndex.entrySet()) {
+            String methodId = entry.getKey();
+            entry.getValue().getMethodSummary().ifPresent(summary -> {
+                double risk = summary.getIntrinsicRiskScore();
+                if (risk > 0.0) {
+                    intrinsicRiskMap.put(methodId, risk);
                 }
-            }
+            });
         }
         
         Set<String> allMethods = getAllMethods(callGraph);
@@ -156,19 +146,6 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
         Map<String, AdjustedRiskModel> finalModels = new LinkedHashMap<>();
         Map<String, List<String>> contributors = new LinkedHashMap<>();
 
-        // Build reverse map: methodId → list of methods that call it (callers)
-        // Used to compute approximate API reach count per method.
-        Map<String, Integer> callerCount = new LinkedHashMap<>();
-        for (String m : allMethods) {
-            for (String callee : callGraph.getCallees(m)) {
-                callerCount.merge(callee, 1, Integer::sum);
-            }
-        }
-
-        // Also iterate all MethodModel objects to build a methodId→MethodModel index
-        // so we can call setAdjustedRiskModel() and read contractPenalty.
-        Map<String, MethodModel> methodModelIndex = buildMethodModelIndex(project);
-
         for (String methodId : allMethods) {
             double intrinsic  = intrinsicRisk.get(methodId);
             double propagated = propagatedRisk.get(methodId);
@@ -196,32 +173,38 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
                     adjusted, RiskLevel.from(adjusted), impactChains);
             finalModels.put(methodId, arm);
 
-            // Store back onto MethodModel so HotspotDetector can read it in finalize()
-            if (mm != null) mm.setAdjustedRiskModel(arm);
-
             // Build contributor list: which callees drove the propagated risk the most
-            List<String[]> calleeScores = new ArrayList<>();
+            List<CalleeContribution> calleeScores = new ArrayList<>();
             boolean hasSelfLoop = false;
+            int nonSelfCallees = 0;
             for (String callee : callGraph.getCallees(methodId)) {
                 if (callee.equals(methodId)) {
                     hasSelfLoop = true;
+                } else {
+                    nonSelfCallees++;
+                }
+            }
+            for (String callee : callGraph.getCallees(methodId)) {
+                if (callee.equals(methodId)) {
                     continue; // skip self-loops from cycles
                 }
                 double calleeAdj = clamp(
                     intrinsicRisk.getOrDefault(callee, 0.0)
                     + propagatedRisk.getOrDefault(callee, 0.0));
-                double contribution = calleeAdj * decayFactor;
+                double contribution = nonSelfCallees == 0
+                    ? 0.0
+                    : (calleeAdj * decayFactor) / nonSelfCallees;
                 if (contribution > 0.001) {
-                    calleeScores.add(new String[]{callee, String.format("%.2f", contribution)});
+                    calleeScores.add(new CalleeContribution(callee, contribution));
                 }
             }
             // Sort descending by contribution magnitude
-            calleeScores.sort(Comparator.comparingDouble((String[] a) -> Double.parseDouble(a[1])).reversed());
+            calleeScores.sort(Comparator.comparingDouble(CalleeContribution::contribution).reversed());
             List<String> reasons = new ArrayList<>();
 
             // ── Own intrinsic null-risk ──────────────────────────────────────
             if (intrinsic > 0.001) {
-                reasons.add("Own null-risk: +" + String.format("%.2f", intrinsic));
+                reasons.add("Own null-risk: +" + String.format(Locale.ROOT, "%.2f", intrinsic));
                 reasons.add("\uD83D\uDCA1 Fix: Return Optional<T> instead of null, annotate parameters "
                     + "with @NonNull, add null-checks on all return paths, "
                     + "and guard any field or parameter that may be null before dereferencing.");
@@ -229,11 +212,12 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
 
             // ── Top-3 callee contributors ────────────────────────────────────
             int shown = 0;
-            for (String[] cs : calleeScores) {
+            for (CalleeContribution cs : calleeScores) {
                 if (shown++ >= 3) break;
                 // Format: ClassName#methodName(params) — trim params for readability
                 String shortCallee;
-                String fullCallee = cs[0];
+                String fullCallee = cs.callee();
+                String formattedContribution = String.format(Locale.ROOT, "%.2f", cs.contribution());
                 int hash = fullCallee.lastIndexOf('#');
                 if (hash >= 0) {
                     String classSimple = fullCallee.substring(fullCallee.lastIndexOf('.', hash) + 1, hash);
@@ -252,14 +236,14 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
                 // so the risk chain is immediately visible (e.g. findOrCreateUser → verifyOtp)
                 double calleeIntrinsic = intrinsicRisk.getOrDefault(fullCallee, 0.0);
                 String calleeIntrinsicNote = calleeIntrinsic > 0.5
-                    ? ", own null-risk: " + String.format("%.2f", calleeIntrinsic)
+                    ? ", own null-risk: " + String.format(Locale.ROOT, "%.2f", calleeIntrinsic)
                     : "";
-                reasons.add("\u2190 calls " + shortCallee + " (+" + cs[1] + calleeIntrinsicNote + ")");
+                reasons.add("\u2190 calls " + shortCallee + " (+" + formattedContribution + calleeIntrinsicNote + ")");
 
                 // Fix message — if the callee itself has high intrinsic risk, name it as the root source
                 if (calleeIntrinsic > 5.0) {
                     reasons.add("\uD83D\uDCA1 Fix: " + shortCallee + " is a known null-risk source "
-                        + "(intrinsic: " + String.format("%.2f", calleeIntrinsic) + "pt). "
+                        + "(intrinsic: " + String.format(Locale.ROOT, "%.2f", calleeIntrinsic) + "pt). "
                         + "Null-guard its return value before use "
                         + "(e.g. if (result == null) throw / return early), "
                         + "or refactor " + shortCallee + " to return Optional<T>.");
@@ -286,7 +270,7 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
                 double denominator = Math.max(1.0e-6, 1.0 - decayFactor);
                 double inflatedScore = propagated / denominator;
                 reasons.add("\u26A0 Cyclic self-call detected \u2014 score would have been "
-                    + String.format("%.2f", inflatedScore)
+                    + String.format(Locale.ROOT, "%.2f", inflatedScore)
                     + " without the self-loop guard (excluded for accuracy)");
                 reasons.add("\uD83D\uDCA1 Fix: Extract the recursive logic into a non-recursive helper method, "
                     + "or replace recursion with an iterative loop. "
@@ -321,21 +305,6 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
         return allMethods;
     }
     
-    private Map<String, MethodModel> buildMethodModelIndex(ProjectModel project) {
-        Map<String, MethodModel> index = new LinkedHashMap<>();
-        for (var mod : project.getModules().values()) {
-            for (var pkg : mod.getPackages().values()) {
-                for (var cls : pkg.getClasses().values()) {
-                    for (MethodModel mm : cls.getMethods().values()) {
-                        String id = MethodIds.of(pkg, cls, mm);
-                        index.put(id, mm);
-                    }
-                }
-            }
-        }
-        return index;
-    }
-
     private double clamp(double value) {
         if (value < 0.0) return 0.0;
         if (value > 100.0) return 100.0;

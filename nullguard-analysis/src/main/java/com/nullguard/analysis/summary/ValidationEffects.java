@@ -16,8 +16,8 @@ public final class ValidationEffects {
         if (method.getBodySource().isEmpty()) return result;
         BlockStmt body;
         try { body = method.getMethodName().equals("<init>")
-                ? com.github.javaparser.StaticJavaParser.parseBodyDeclaration("Tmp() " + method.getBodySource()).asConstructorDeclaration().getBody()
-                : com.github.javaparser.StaticJavaParser.parseBlock(method.getBodySource()); }
+                ? com.nullguard.core.parser.SourceExpressions.parseConstructorBody(method.getBodySource())
+                : com.nullguard.core.parser.SourceExpressions.parseBlock(method.getBodySource()); }
         catch (RuntimeException unsupported) { return result; }
         if (!body.findAll(TryStmt.class).isEmpty()) return result;
         var callEffects = calls(method, methods);
