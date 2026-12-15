@@ -213,6 +213,7 @@ public final class AnalysisPipeline {
             report.put("schemaVersion", "1.0");
             report.put("analysisCompleteness", AnalysisCompleteness.describe(projectModel));
             report.put("findings", List.copyOf(findings));
+            report.put("sourceSnippets", FindingExporter.extractSourceSnippets(projectRoot, config.getSourceRoots(), findings));
             report.put("apiEndpoints", List.copyOf(apiEndpoints));
             report.put("hotspots", List.copyOf(hotspots));
             report.put("suggestions", List.copyOf(suggestions));

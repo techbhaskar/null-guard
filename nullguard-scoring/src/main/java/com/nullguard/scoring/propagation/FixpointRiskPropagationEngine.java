@@ -12,7 +12,9 @@ import com.nullguard.scoring.config.ScoringConfig;
 import com.nullguard.scoring.model.AdjustedRiskModel;
 import com.nullguard.core.risk.RiskLevel;
 import com.nullguard.scoring.analysis.FailureImpactAnalyzer;
+import com.nullguard.analysis.lattice.NullState;
 import com.nullguard.analysis.model.ApiEndpointModel;
+import com.nullguard.analysis.summary.MethodSummary;
 import com.nullguard.scoring.model.ImpactChain;
 
 import java.util.ArrayList;
@@ -185,8 +187,8 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
                 }
             }
             for (String callee : callGraph.getCallees(methodId)) {
-                if (callee.equals(methodId)) {
-                    continue; // skip self-loops from cycles
+                if (callee.equals(methodId) || callee.contains("#$nullguard$clinit(")) {
+                    continue; // skip self-loops and synthetic static initializers
                 }
                 double calleeAdj = clamp(
                     intrinsicRisk.getOrDefault(callee, 0.0)
@@ -194,7 +196,7 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
                 double contribution = nonSelfCallees == 0
                     ? 0.0
                     : (calleeAdj * decayFactor) / nonSelfCallees;
-                if (contribution > 0.001) {
+                if (contribution >= 2.0) {
                     calleeScores.add(new CalleeContribution(callee, contribution));
                 }
             }
@@ -204,25 +206,20 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
 
             // ── Own intrinsic null-risk ──────────────────────────────────────
             if (intrinsic > 0.001) {
-                reasons.add("Own null-risk: +" + String.format(Locale.ROOT, "%.2f", intrinsic));
-                reasons.add("\uD83D\uDCA1 Fix: Return Optional<T> instead of null, annotate parameters "
-                    + "with @NonNull, add null-checks on all return paths, "
-                    + "and guard any field or parameter that may be null before dereferencing.");
+                reasons.add("Own intrinsic null-risk: +" + String.format(Locale.ROOT, "%.1f", intrinsic));
             }
 
-            // ── Top-3 callee contributors ────────────────────────────────────
+            // ── Top-3 meaningful callee contributors (>= 2.0 pts) ────────────
             int shown = 0;
             for (CalleeContribution cs : calleeScores) {
                 if (shown++ >= 3) break;
-                // Format: ClassName#methodName(params) — trim params for readability
                 String shortCallee;
                 String fullCallee = cs.callee();
-                String formattedContribution = String.format(Locale.ROOT, "%.2f", cs.contribution());
+                String formattedContribution = String.format(Locale.ROOT, "%.1f", cs.contribution());
                 int hash = fullCallee.lastIndexOf('#');
                 if (hash >= 0) {
                     String classSimple = fullCallee.substring(fullCallee.lastIndexOf('.', hash) + 1, hash);
                     String methodSig   = fullCallee.substring(hash + 1);
-                    // Trim long parameter lists
                     if (methodSig.length() > 40) {
                         int paren = methodSig.indexOf('(');
                         if (paren > 0) methodSig = methodSig.substring(0, paren) + "(\u2026)";
@@ -232,49 +229,29 @@ public class FixpointRiskPropagationEngine implements RiskPropagationEngine {
                     shortCallee = fullCallee;
                 }
 
-                // Show the callee's own intrinsic null-risk next to the contribution score
-                // so the risk chain is immediately visible (e.g. findOrCreateUser → verifyOtp)
+                MethodModel calleeModel = methodModelIndex.get(fullCallee);
+                boolean calleeNullableReturn = calleeModel != null
+                        && calleeModel.getMethodSummary().filter(MethodSummary.class::isInstance)
+                                .map(MethodSummary.class::cast)
+                                .map(ms -> ms.getReturnNullability() == NullState.NULL)
+                                .orElse(false);
                 double calleeIntrinsic = intrinsicRisk.getOrDefault(fullCallee, 0.0);
-                String calleeIntrinsicNote = calleeIntrinsic > 0.5
-                    ? ", own null-risk: " + String.format(Locale.ROOT, "%.2f", calleeIntrinsic)
-                    : "";
-                reasons.add("\u2190 calls " + shortCallee + " (+" + formattedContribution + calleeIntrinsicNote + ")");
-
-                // Fix message — if the callee itself has high intrinsic risk, name it as the root source
-                if (calleeIntrinsic > 5.0) {
-                    reasons.add("\uD83D\uDCA1 Fix: " + shortCallee + " is a known null-risk source "
-                        + "(intrinsic: " + String.format(Locale.ROOT, "%.2f", calleeIntrinsic) + "pt). "
-                        + "Null-guard its return value before use "
-                        + "(e.g. if (result == null) throw / return early), "
-                        + "or refactor " + shortCallee + " to return Optional<T>.");
-                } else {
-                    reasons.add("\uD83D\uDCA1 Fix: Null-guard the result of " + shortCallee
-                        + " before use (e.g. if (result == null) throw / return early), "
-                        + "or refactor it to return Optional<T> and propagate safely.");
-                }
+                String note = calleeNullableReturn
+                        ? ", nullable return"
+                        : (calleeIntrinsic >= 5.0 ? ", own risk " + String.format(Locale.ROOT, "%.1f", calleeIntrinsic) : "");
+                reasons.add("\u2190 calls " + shortCallee + " (+" + formattedContribution + note + ")");
             }
 
-            // ── Overflow note ────────────────────────────────────────────────
             if (calleeScores.size() > 3) {
-                int remaining = calleeScores.size() - 3;
-                reasons.add("\u2026 +" + remaining + " more high-risk callees");
-                reasons.add("\uD83D\uDCA1 Fix: Review the remaining " + remaining
-                    + " callees for nullable return values and unguarded parameters. "
-                    + "Add null-checks or Optional wrappers at each call site.");
+                reasons.add("\u2026 +" + (calleeScores.size() - 3) + " more high-risk callees");
             }
 
             // ── Self-loop / cycle note ───────────────────────────────────────
             if (hasSelfLoop) {
-                // Guard the divisor. ScoringConfig now rejects decay >= 1.0, but this line
-                // used to emit Infinity straight into user-facing text when decay was 1.0.
                 double denominator = Math.max(1.0e-6, 1.0 - decayFactor);
                 double inflatedScore = propagated / denominator;
-                reasons.add("\u26A0 Cyclic self-call detected \u2014 score would have been "
-                    + String.format(Locale.ROOT, "%.2f", inflatedScore)
-                    + " without the self-loop guard (excluded for accuracy)");
-                reasons.add("\uD83D\uDCA1 Fix: Extract the recursive logic into a non-recursive helper method, "
-                    + "or replace recursion with an iterative loop. "
-                    + "Add explicit null-guards before any recursive call sites.");
+                reasons.add("\u26A0 Cyclic self-call excluded from fixpoint amplification (unclamped: "
+                    + String.format(Locale.ROOT, "%.1f", inflatedScore) + ")");
             }
             contributors.put(methodId, Collections.unmodifiableList(reasons));
 

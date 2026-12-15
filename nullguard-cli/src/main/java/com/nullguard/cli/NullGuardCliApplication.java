@@ -303,14 +303,27 @@ public final class NullGuardCliApplication {
 
     private void writeReports(FinalAnalysisResult result, Path outputDir, Path sourcePath) {
         try {
-            Path name = sourcePath == null ? null : sourcePath.toAbsolutePath().normalize().getFileName();
-            com.nullguard.bootstrap.ReportWriter.writeAll(
-                    result, outputDir, name == null ? "project" : name.toString(), false);
+            String projectName = deriveProjectName(sourcePath);
+            com.nullguard.bootstrap.ReportWriter.writeAll(result, outputDir, projectName, false);
             System.out.println("Reports written to: " + outputDir.toAbsolutePath());
         } catch (Exception e) {
             System.err.println("[NullGuard] WARNING: Failed to write reports – " + e.getMessage());
             throw new IllegalStateException("Failed to write reports", e);
         }
+    }
+
+    private static String deriveProjectName(Path sourcePath) {
+        if (sourcePath == null) return "project";
+        Path normalized = sourcePath.toAbsolutePath().normalize();
+        Path name = normalized.getFileName();
+        if (name != null && "java".equals(name.toString())
+                && normalized.getParent() != null && "main".equals(String.valueOf(normalized.getParent().getFileName()))
+                && normalized.getParent().getParent() != null && "src".equals(String.valueOf(normalized.getParent().getParent().getFileName()))
+                && normalized.getParent().getParent().getParent() != null
+                && normalized.getParent().getParent().getParent().getFileName() != null) {
+            return normalized.getParent().getParent().getParent().getFileName().toString();
+        }
+        return name == null ? "project" : name.toString();
     }
 
     /**

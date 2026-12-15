@@ -10,6 +10,8 @@ public final class NullAnalysisModel {
     private final Map<String, Map<String, NullState>> inStates;
     private final Map<String, Map<String, NullState>> outStates;
     private final int unguardedDereferences;
+    private final int definiteNullDereferences;
+    private final int unknownDereferences;
     private final boolean nullableReturn;
     private final boolean propagatesNullFromCallee;
 
@@ -19,10 +21,24 @@ public final class NullAnalysisModel {
                              int unguardedDereferences,
                              boolean nullableReturn,
                              boolean propagatesNullFromCallee) {
+        this(methodSignature, inStates, outStates, unguardedDereferences, unguardedDereferences, 0,
+                nullableReturn, propagatesNullFromCallee);
+    }
+
+    public NullAnalysisModel(String methodSignature,
+                             LinkedHashMap<String, Map<String, NullState>> inStates,
+                             LinkedHashMap<String, Map<String, NullState>> outStates,
+                             int unguardedDereferences,
+                             int definiteNullDereferences,
+                             int unknownDereferences,
+                             boolean nullableReturn,
+                             boolean propagatesNullFromCallee) {
         this.methodSignature = methodSignature;
         this.inStates = deepCopy(inStates);
         this.outStates = deepCopy(outStates);
         this.unguardedDereferences = unguardedDereferences;
+        this.definiteNullDereferences = definiteNullDereferences;
+        this.unknownDereferences = unknownDereferences;
         this.nullableReturn = nullableReturn;
         this.propagatesNullFromCallee = propagatesNullFromCallee;
     }
@@ -39,6 +55,8 @@ public final class NullAnalysisModel {
     public Map<String, Map<String, NullState>> getInStates() { return inStates; }
     public Map<String, Map<String, NullState>> getOutStates() { return outStates; }
     public int getUnguardedDereferences() { return unguardedDereferences; }
+    public int getDefiniteNullDereferences() { return definiteNullDereferences; }
+    public int getUnknownDereferences() { return unknownDereferences; }
     public boolean isNullableReturn() { return nullableReturn; }
     public boolean isPropagatesNullFromCallee() { return propagatesNullFromCallee; }
 }

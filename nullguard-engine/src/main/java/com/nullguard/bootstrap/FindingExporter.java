@@ -9,6 +9,9 @@ import com.nullguard.analysis.lattice.NullState;
 import com.nullguard.analysis.model.ArchitecturalHotspot;
 import com.nullguard.core.model.*;
 import com.nullguard.suggestions.model.Suggestion;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -57,7 +60,9 @@ public final class FindingExporter {
                     contract.getIssues().forEach(i -> findings.add(new Finding(i.ruleId(), "warning", id, i.message(), at(method, i.line())))));
         });
         hotspots.forEach(h -> findings.add(new Finding("NG005", h.getSeverity().equals("CRITICAL") ? "error" : "warning",
-                h.getMethodRef(), "Architectural hotspot: " + h.getSeverity() + " (score " + h.getHotspotScore() + ")", at(methods.get(h.getMethodRef()), 0))));
+                h.getMethodRef(), "Architectural hotspot: " + h.getSeverity()
+                + " (impact score " + String.format(Locale.ROOT, "%.1f", h.getHotspotScore()) + ")",
+                at(methods.get(h.getMethodRef()), 0))));
         suggestions.forEach(s -> {
             String rule = switch (s.getSuggestionType()) {
                 case ADD_NULL_GUARD -> "NG101";
@@ -88,6 +93,60 @@ public final class FindingExporter {
         var span = node.getSourceRange().get();
         return method.getSourceLocation().map(l -> new SourceLocation(l.path(), span.startLine(), span.startColumn(), span.endLine(), span.endColumn())).orElse(null);
     }
+    /**
+     * Extracts deduplicated 5-line source code windows around each finding location so the
+     * dashboard can display the exact offending code inline without re-reading files on the client.
+     */
+    public static Map<String, Map<String, Object>> extractSourceSnippets(
+            Path projectRoot, List<Path> sourceRoots, List<Finding> findings) {
+        Map<String, Map<String, Object>> snippets = new LinkedHashMap<>();
+        Map<String, List<String>> fileCache = new HashMap<>();
+        List<Path> roots = new ArrayList<>();
+        if (projectRoot != null) roots.add(projectRoot.toAbsolutePath().normalize());
+        if (sourceRoots != null) {
+            for (Path sr : sourceRoots) {
+                if (sr != null) roots.add(sr.toAbsolutePath().normalize());
+            }
+        }
+        for (Finding f : findings) {
+            if (snippets.size() >= 500) break;
+            SourceLocation loc = f.location();
+            if (loc == null || loc.path() == null || loc.path().isBlank() || loc.startLine() <= 0) continue;
+            String key = loc.path() + ":" + loc.startLine();
+            if (snippets.containsKey(key)) continue;
+            List<String> lines = fileCache.computeIfAbsent(loc.path(), p -> readSourceLines(roots, p));
+            if (lines.isEmpty() || loc.startLine() > lines.size()) continue;
+            int from = Math.max(1, loc.startLine() - 2);
+            int to = Math.min(lines.size(), loc.startLine() + 2);
+            List<String> window = new ArrayList<>(to - from + 1);
+            for (int ln = from; ln <= to; ln++) {
+                String text = lines.get(ln - 1);
+                window.add(text.length() > 220 ? text.substring(0, 220) + "…" : text);
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("startLine", from);
+            entry.put("highlightLine", loc.startLine());
+            entry.put("lines", window);
+            snippets.put(key, entry);
+        }
+        return snippets;
+    }
+
+    private static List<String> readSourceLines(List<Path> roots, String relativePath) {
+        String normalized = relativePath.replace('\\', '/');
+        for (Path root : roots) {
+            Path candidate = root.resolve(normalized).normalize();
+            if (candidate.startsWith(root) && Files.isRegularFile(candidate)) {
+                try {
+                    return Files.readAllLines(candidate, StandardCharsets.UTF_8);
+                } catch (IOException unreadable) {
+                    return List.of();
+                }
+            }
+        }
+        return List.of();
+    }
+
     public String sarif(List<Finding> findings, Path root) {
         List<Object> rules = RULES.entrySet().stream().map(e -> (Object) Map.of("id", e.getKey(), "name", e.getValue().replace(" ", ""),
                 "shortDescription", Map.of("text", e.getValue()))).toList();

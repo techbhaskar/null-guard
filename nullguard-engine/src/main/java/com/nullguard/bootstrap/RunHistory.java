@@ -43,9 +43,14 @@ public final class RunHistory {
             if (resource == null) throw new IOException("Run History template is missing");
             template = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
         }
-        String data = JSON.writeValueAsString(runs.values()).replace("<", "\\u003c");
-        Files.writeString(directory.resolve("nullguard-history.html"),
-                template.replace("/*{{FIX_OPTIONS}}*/", fixOptionsScript()).replace("{{RUN_DATA}}", data));
+        String rendered = template.replace("/*{{FIX_OPTIONS}}*/", fixOptionsScript());
+        int marker = rendered.indexOf("{{RUN_DATA}}");
+        if (marker < 0) throw new IOException("Run History template is missing {{RUN_DATA}} placeholder");
+        try (var writer = Files.newBufferedWriter(directory.resolve("nullguard-history.html"), StandardCharsets.UTF_8)) {
+            writer.write(rendered, 0, marker);
+            VisualizationBundle.writeValueForScript(runs.values(), writer);
+            writer.write(rendered, marker + "{{RUN_DATA}}".length(), rendered.length() - marker - "{{RUN_DATA}}".length());
+        }
     }
 
     static String fixOptionsScript() throws IOException {

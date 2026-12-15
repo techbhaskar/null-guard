@@ -76,7 +76,7 @@ public final class FinalAnalysisResult implements Serializable {
     }
 
     private static int severityOrdinal(String severity) {
-        switch (severity.toUpperCase()) {
+        switch (severity.toUpperCase(java.util.Locale.ROOT)) {
             case "CRITICAL": return 4;
             case "HIGH":     return 3;
             case "MODERATE": return 2;
@@ -89,7 +89,7 @@ public final class FinalAnalysisResult implements Serializable {
     public String toString() {
         return "FinalAnalysisResult{" +
                "grade=" + riskSummary.getGrade() +
-               ", stabilityIndex=" + String.format("%.2f", riskSummary.getStabilityIndex()) +
+               ", stabilityIndex=" + String.format(java.util.Locale.ROOT, "%.2f", riskSummary.getStabilityIndex()) +
                ", hotspots=" + hotspots.size() +
                ", suggestions=" + suggestions.size() +
                ", timing=" + timing.getTotalPipelineDurationMs() + "ms}";

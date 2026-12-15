@@ -5,20 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Run History | NullGuard</title>
 <style>
-  :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #0c1320; color: #eef3fa; }
+  :root, [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0b0f17; --surface: #131c2e; --elevated: #1a253c; --border: #24324d;
+    --text: #f1f5f9; --muted: #94a3b8; --accent: #3b82f6; --link: #87d9ff; --selected: #1e3a5f;
+  }
+  [data-theme="light"] {
+    color-scheme: light;
+    --bg: #f8fafc; --surface: #ffffff; --elevated: #f1f5f9; --border: #dbe3ee;
+    --text: #0f172a; --muted: #52627a; --accent: #2563eb; --link: #1d4ed8; --selected: #dbeafe;
+  }
+  :root { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: var(--text); }
   * { box-sizing: border-box; }
-  body { margin: 0; }
+  body { margin: 0; background: var(--bg); color: var(--text); }
   main { max-width: 1180px; margin: auto; padding: 32px clamp(16px, 4vw, 48px); }
-  a { color: #87d9ff; text-underline-offset: 3px; }
-  h1 { font-size: clamp(2rem, 6vw, 3rem); margin: 18px 0 8px; letter-spacing: -.04em; }
-  h2 { margin: 0; font-size: 1.15rem; }
-  p { color: #afbed1; line-height: 1.5; }
-  section { background: #131e2e; border: 1px solid #2a3b51; border-radius: 14px; margin: 20px 0; padding: clamp(14px, 3vw, 24px); }
+  a { color: var(--link); text-underline-offset: 3px; }
+  h1 { font-size: clamp(1.85rem, 5vw, 2.6rem); margin: 16px 0 8px; letter-spacing: -.03em; }
+  h2 { margin: 0; font-size: 1.12rem; }
+  p { color: var(--muted); line-height: 1.5; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; margin: 20px 0; padding: clamp(14px, 3vw, 24px); }
   .section-head, .controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
   .controls { justify-content: flex-start; }
-  select, .bar { font: inherit; color: inherit; background: #1c2b3f; border: 1px solid #465d78; border-radius: 6px; }
+  select, .bar { font: inherit; color: inherit; background: var(--elevated); border: 1px solid var(--border); border-radius: 6px; }
   select { padding: 6px 10px; }
-  #lookup input, #lookup button { font: inherit; color: inherit; background: #1c2b3f; border: 1px solid #465d78; border-radius: 6px; padding: 8px 12px; }
+  #lookup input, #lookup button { font: inherit; color: inherit; background: var(--elevated); border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; }
   #lookup input { flex: 1; min-width: 12rem; }
   #lookup button { cursor: pointer; }
   #lookup-results li { margin: 12px 0; overflow-wrap: anywhere; }
@@ -26,13 +36,13 @@
   .chart-scroll, .table-scroll { overflow-x: auto; }
   .chart { display: flex; gap: 12px; min-height: 184px; margin-top: 16px; }
   .bar { display: grid; grid-template-rows: 18px 120px auto; align-items: end; justify-items: center; gap: 5px; padding: 8px; min-width: 105px; cursor: pointer; flex: 1; }
-  .bar span { width: min(56px, 100%); background: #57baf0; border-radius: 5px 5px 0 0; }
-  .bar small { color: #c6d3e3; }
-  .bar[aria-pressed="true"], tr.selected { background: #25445e; }
-  .bar:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid #a0deff; outline-offset: 2px; }
+  .bar span { width: min(56px, 100%); background: var(--accent); border-radius: 5px 5px 0 0; }
+  .bar small { color: var(--muted); }
+  .bar[aria-pressed="true"], tr.selected { background: var(--selected); }
+  .bar:focus-visible, a:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   table { width: 100%; border-collapse: collapse; text-align: left; margin-top: 10px; }
-  th, td { padding: 11px 10px; border-bottom: 1px solid #2a3b51; white-space: nowrap; }
-  th { color: #afbed1; font-size: .85rem; }
+  th, td { padding: 11px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th { color: var(--muted); font-size: .84rem; }
   td a + a { margin-left: 12px; }
   #comparison details { margin: 10px 0; }
   #comparison summary { cursor: pointer; }
@@ -98,6 +108,10 @@
 <script type="application/json" id="run-data">{{RUN_DATA}}</script>
 <script>/*{{FIX_OPTIONS}}*/</script>
 <script>
+  try {
+    const savedTheme = localStorage.getItem('nullguard-theme');
+    if (savedTheme === 'light' || savedTheme === 'dark') document.documentElement.setAttribute('data-theme', savedTheme);
+  } catch {}
   const rawData = document.getElementById('run-data').textContent;
   const sourceTemplate = !rawData.startsWith('[');
   const runs = sourceTemplate ? [] : JSON.parse(rawData);

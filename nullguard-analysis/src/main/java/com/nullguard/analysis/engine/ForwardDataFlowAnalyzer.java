@@ -257,6 +257,8 @@ public final class ForwardDataFlowAnalyzer implements NullStateAnalyzer {
                                      Map<String, Map<String, NullState>> nodeIn,
                                      List<Instruction> allInstructions) {
         int dereferenceCount = 0;
+        int definiteNullDereferences = 0;
+        int unknownDereferences = 0;
         boolean returnsNull = false;
         boolean propagatesNullFromCallee = false;
 
@@ -265,6 +267,7 @@ public final class ForwardDataFlowAnalyzer implements NullStateAnalyzer {
 
         for (String nodeId : cfg.getNodes().keySet()) {
             Map<String, NullState> state = new LinkedHashMap<>(nodeIn.getOrDefault(nodeId, Map.of()));
+            java.util.Set<String> seenReceiversInNode = new java.util.HashSet<>();
 
             ControlFlowNode node = cfg.getNodes().get(nodeId);
             seedCatch(node, state);
@@ -280,11 +283,14 @@ public final class ForwardDataFlowAnalyzer implements NullStateAnalyzer {
 
                 if (inst instanceof DereferenceInstruction deref) {
                     NullState receiver = ExpressionNullability.evaluate(deref.variableName(), before, callReturns);
-                    // NULL is a definite NPE; UNKNOWN is a possible one. Branch refinement now
-                    // eliminates the guarded cases, so this no longer needs a textual
-                    // isGuardedBy() heuristic to suppress false positives.
-                    if (receiver == NullState.NULL || receiver == NullState.UNKNOWN) {
+                    // Only count each potentially-null receiver once per CFG node; repeated uses
+                    // of the same receiver in one expression (e.g. a.foo() || a.bar()) cannot
+                    // independently trigger a second NPE if the first succeeded.
+                    if ((receiver == NullState.NULL || receiver == NullState.UNKNOWN)
+                            && seenReceiversInNode.add(deref.variableName())) {
                         dereferenceCount++;
+                        if (receiver == NullState.NULL) definiteNullDereferences++;
+                        else unknownDereferences++;
                     }
                 }
 
@@ -300,8 +306,10 @@ public final class ForwardDataFlowAnalyzer implements NullStateAnalyzer {
                 }
 
                 applyTransfer(inst, state);
-                if (inst instanceof AssignmentInstruction assign && node != null)
+                if (inst instanceof AssignmentInstruction assign && node != null) {
                     state.put(assign.target(), ExpressionNullability.evaluate(ExpressionNullability.assignmentRhs(node.getSourceCode()), before, callReturns));
+                    seenReceiversInNode.remove(assign.target());
+                }
                 instOut.put(inst.id(), Map.copyOf(state));
             }
         }
@@ -315,7 +323,8 @@ public final class ForwardDataFlowAnalyzer implements NullStateAnalyzer {
 
         return new NullAnalysisModel(
                 cfg.getMethodSignature(), instIn, instOut,
-                dereferenceCount, returnsNull, propagatesNullFromCallee);
+                dereferenceCount, definiteNullDereferences, unknownDereferences,
+                returnsNull, propagatesNullFromCallee);
     }
 
     private static void seedCatch(ControlFlowNode node, Map<String, NullState> state) {
