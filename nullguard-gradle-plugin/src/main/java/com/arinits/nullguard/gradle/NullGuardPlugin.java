@@ -49,7 +49,8 @@ public final class NullGuardPlugin implements Plugin<Project> {
                 task.getSourceRoots().from(main.getJava().getSrcDirs());
                 task.getSourceFiles().from(main.getAllJava());
                 task.getAnalysisClasspath().from(main.getCompileClasspath());
-                task.getSastClassDirectories().from(main.getOutput().getClassesDirs());
+                // Read existing bytecode without inheriting compile tasks from the output collection.
+                task.getSastClassDirectories().from(main.getOutput().getClassesDirs().getFiles());
                 task.getReportDirectory().convention(extension.getReportDirectory());
                 task.getFailBuild().convention(extension.getFailBuild());
                 task.getFailOnApiCve().convention(extension.getFailOnApiCve());
