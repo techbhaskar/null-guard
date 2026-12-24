@@ -210,16 +210,18 @@ public final class AnalysisPipeline {
             // an indented String, re-parsing it and rendering again held ~4 copies of the report
             // in memory and caused OutOfMemoryError on real services.
             java.util.Map<String, Object> report = JsonGraphExporter.report(propGraph, riskSummary);
+            Map<String, Object> memoryInsights = MemoryInsights.describe(projectModel);
             report.put("schemaVersion", "1.0");
             report.put("analysisCompleteness", AnalysisCompleteness.describe(projectModel));
             report.put("findings", List.copyOf(findings));
-            report.put("sourceSnippets", FindingExporter.extractSourceSnippets(projectRoot, config.getSourceRoots(), findings));
+            report.put("sourceSnippets", FindingExporter.extractSourceSnippets(
+                    projectRoot, config.getSourceRoots(), findings, memoryInsights, sastSummary));
             report.put("apiEndpoints", List.copyOf(apiEndpoints));
             report.put("hotspots", List.copyOf(hotspots));
             report.put("suggestions", List.copyOf(suggestions));
             report.put("openApiSpec", openApiSpec);
             report.put("architectureSummary", archSummary);
-            report.put("memoryInsights", MemoryInsights.describe(projectModel));
+            report.put("memoryInsights", memoryInsights);
             report.put("cveSummary", cveOutcome.cveSummary());
             List<BuildPolicy.Candidate> gateCandidates = new ArrayList<>();
             hotspots.forEach(h -> gateCandidates.add(new BuildPolicy.Candidate(

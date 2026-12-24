@@ -175,6 +175,7 @@ public final class HtmlDashboardRenderer {
                   <div class="card" id="fixFirstCard" style="display:none;"></div>
                   <div class="pillars-grid" id="pillarsGrid"></div>
                   <div class="charts-grid" id="executiveCharts"></div>
+                  <div class="card" id="topClassesCard" style="display:none;"></div>
                   <div class="kpi-grid" id="summaryGrid"></div>
                   <div class="card" id="analysisCompleteness"></div>
 
@@ -192,6 +193,12 @@ public final class HtmlDashboardRenderer {
                           <button type="button" class="pill" aria-pressed="false" data-filter-group="finding" data-filter-val="OAS">OpenAPI Drift (NG3xx)</button>
                           <button type="button" class="pill" aria-pressed="false" data-filter-group="finding" data-filter-val="CVE">Reachable CVEs (NG4xx)</button>
                           <button type="button" class="pill" aria-pressed="false" data-filter-group="finding" data-filter-val="SUGG">Remediation (NG1xx)</button>
+                        </div>
+                        <div class="filter-pills" id="findingSeverityPills">
+                          <button type="button" class="pill active" aria-pressed="true" data-filter-group="findingSev" data-filter-val="ALL">All Severities</button>
+                          <button type="button" class="pill" aria-pressed="false" data-filter-group="findingSev" data-filter-val="ERROR">Critical / Error</button>
+                          <button type="button" class="pill" aria-pressed="false" data-filter-group="findingSev" data-filter-val="WARNING">Warning / High</button>
+                          <button type="button" class="pill" aria-pressed="false" data-filter-group="findingSev" data-filter-val="NOTE">Note / Low</button>
                         </div>
                         <button type="button" class="btn btn-ghost btn-xs" data-export="findings">Export CSV</button>
                       </div>
@@ -244,6 +251,16 @@ public final class HtmlDashboardRenderer {
                       <div>
                         <h3 class="card-title">Code Quality &amp; Fixes</h3>
                         <p class="card-subtitle">Categorized remediation checklist for NullGuard and SpotBugs findings. These are review suggestions, not SonarQube results or applied fixes.</p>
+                      </div>
+                      <div class="card-actions">
+                        <div class="filter-pills" id="fixCategoryPills">
+                          <button type="button" class="pill active" aria-pressed="true" data-filter-group="fixCat" data-filter-val="ALL">All Categories</button>
+                          <button type="button" class="pill" aria-pressed="false" data-filter-group="fixCat" data-filter-val="Security">Security</button>
+                          <button type="button" class="pill" aria-pressed="false" data-filter-group="fixCat" data-filter-val="Reliability">Reliability</button>
+                          <button type="button" class="pill" aria-pressed="false" data-filter-group="fixCat" data-filter-val="Maintainability">Maintainability</button>
+                          <button type="button" class="pill" aria-pressed="false" data-filter-group="fixCat" data-filter-val="Bug">Bug</button>
+                        </div>
+                        <button type="button" class="btn btn-ghost btn-xs" data-export="fixes">Export CSV</button>
                       </div>
                     </div>
                     <div class="kpi-grid" id="fixCounts"></div>

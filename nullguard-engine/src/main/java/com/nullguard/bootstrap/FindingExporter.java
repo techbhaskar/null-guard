@@ -93,12 +93,18 @@ public final class FindingExporter {
         var span = node.getSourceRange().get();
         return method.getSourceLocation().map(l -> new SourceLocation(l.path(), span.startLine(), span.startColumn(), span.endLine(), span.endColumn())).orElse(null);
     }
-    /**
-     * Extracts deduplicated 5-line source code windows around each finding location so the
-     * dashboard can display the exact offending code inline without re-reading files on the client.
-     */
     public static Map<String, Map<String, Object>> extractSourceSnippets(
             Path projectRoot, List<Path> sourceRoots, List<Finding> findings) {
+        return extractSourceSnippets(projectRoot, sourceRoots, findings, null, null);
+    }
+
+    /**
+     * Extracts deduplicated 5-line source code windows around findings, memory review sites,
+     * and SAST findings so the dashboard can display offending code inline across all tabs.
+     */
+    public static Map<String, Map<String, Object>> extractSourceSnippets(
+            Path projectRoot, List<Path> sourceRoots, List<Finding> findings,
+            Map<String, Object> memoryInsights, Map<String, Object> sastSummary) {
         Map<String, Map<String, Object>> snippets = new LinkedHashMap<>();
         Map<String, List<String>> fileCache = new HashMap<>();
         List<Path> roots = new ArrayList<>();
@@ -108,28 +114,58 @@ public final class FindingExporter {
                 if (sr != null) roots.add(sr.toAbsolutePath().normalize());
             }
         }
-        for (Finding f : findings) {
-            if (snippets.size() >= 500) break;
-            SourceLocation loc = f.location();
-            if (loc == null || loc.path() == null || loc.path().isBlank() || loc.startLine() <= 0) continue;
-            String key = loc.path() + ":" + loc.startLine();
-            if (snippets.containsKey(key)) continue;
-            List<String> lines = fileCache.computeIfAbsent(loc.path(), p -> readSourceLines(roots, p));
-            if (lines.isEmpty() || loc.startLine() > lines.size()) continue;
-            int from = Math.max(1, loc.startLine() - 2);
-            int to = Math.min(lines.size(), loc.startLine() + 2);
-            List<String> window = new ArrayList<>(to - from + 1);
-            for (int ln = from; ln <= to; ln++) {
-                String text = lines.get(ln - 1);
-                window.add(text.length() > 220 ? text.substring(0, 220) + "…" : text);
+        // Extract memory and SAST snippets first so they are never crowded out on large repos
+        if (memoryInsights != null && memoryInsights.get("reviewSites") instanceof List<?> sites) {
+            for (Object item : sites) {
+                if (snippets.size() >= 800) break;
+                if (item instanceof Map<?, ?> map && map.get("location") instanceof String loc) {
+                    int colon = loc.lastIndexOf(':');
+                    if (colon > 0) {
+                        try {
+                            addSnippet(snippets, fileCache, roots, loc.substring(0, colon), Integer.parseInt(loc.substring(colon + 1)));
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }
             }
-            Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("startLine", from);
-            entry.put("highlightLine", loc.startLine());
-            entry.put("lines", window);
-            snippets.put(key, entry);
+        }
+        if (sastSummary != null && sastSummary.get("findings") instanceof List<?> sastFindings) {
+            for (Object item : sastFindings) {
+                if (snippets.size() >= 800) break;
+                if (item instanceof Map<?, ?> map && map.get("path") instanceof String path && map.get("line") instanceof Number line) {
+                    addSnippet(snippets, fileCache, roots, path, line.intValue());
+                }
+            }
+        }
+        for (Finding f : findings) {
+            if (snippets.size() >= 800) break;
+            SourceLocation loc = f.location();
+            if (loc != null) addSnippet(snippets, fileCache, roots, loc.path(), loc.startLine());
         }
         return snippets;
+    }
+
+    private static void addSnippet(Map<String, Map<String, Object>> snippets,
+                                   Map<String, List<String>> fileCache,
+                                   List<Path> roots,
+                                   String path,
+                                   int startLine) {
+        if (path == null || path.isBlank() || startLine <= 0) return;
+        String key = path + ":" + startLine;
+        if (snippets.containsKey(key)) return;
+        List<String> lines = fileCache.computeIfAbsent(path, p -> readSourceLines(roots, p));
+        if (lines.isEmpty() || startLine > lines.size()) return;
+        int from = Math.max(1, startLine - 2);
+        int to = Math.min(lines.size(), startLine + 2);
+        List<String> window = new ArrayList<>(to - from + 1);
+        for (int ln = from; ln <= to; ln++) {
+            String text = lines.get(ln - 1);
+            window.add(text.length() > 220 ? text.substring(0, 220) + "…" : text);
+        }
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("startLine", from);
+        entry.put("highlightLine", startLine);
+        entry.put("lines", window);
+        snippets.put(key, entry);
     }
 
     private static List<String> readSourceLines(List<Path> roots, String relativePath) {

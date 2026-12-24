@@ -30,6 +30,8 @@
     tab: 'overview',
     search: '',
     findingFilter: 'ALL',
+    findingSev: 'ALL',
+    fixCat: 'ALL',
     qualityFilter: 'ALL',
     cveFilter: 'ALL',
     swaggerVerb: 'ALL',
@@ -388,6 +390,51 @@
       </div>`;
   });
 
+  panel('topClassesCard', () => {
+    const el = document.getElementById('topClassesCard');
+    if (!el) return;
+    const byClass = new Map();
+    for (const f of data.findings) {
+      if (!f.methodId || String(f.ruleId).startsWith('NG1')) continue;
+      const cls = f.methodId.includes('#') ? f.methodId.split('#')[0] : f.methodId;
+      if (!byClass.has(cls)) byClass.set(cls, { cls, count: 0, errors: 0, maxRisk: 0 });
+      const entry = byClass.get(cls);
+      entry.count++;
+      if (['CRITICAL', 'error'].includes(f.severity)) entry.errors++;
+    }
+    for (const n of Object.values(nodes)) {
+      if (!n.methodId || String(n.methodId).startsWith('ext#')) continue;
+      const cls = n.methodId.includes('#') ? n.methodId.split('#')[0] : n.methodId;
+      if (byClass.has(cls)) {
+        const entry = byClass.get(cls);
+        entry.maxRisk = Math.max(entry.maxRisk, Number(n.adjustedRisk || 0));
+      }
+    }
+    const top = [...byClass.values()].sort((a, b) => (b.errors - a.errors) || (b.count - a.count) || (b.maxRisk - a.maxRisk)).slice(0, 6);
+    if (!top.length) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    el.innerHTML = `<div class="card-header">
+        <div>
+          <h3 class="card-title">Top Risky Classes</h3>
+          <p class="card-subtitle">Classes with the highest concentration of actionable findings — select a class to filter findings</p>
+        </div>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Class</th><th style="width:120px">Findings</th><th style="width:180px">Max Method Risk</th><th style="width:140px">Action</th></tr></thead>
+        <tbody>${top.map(item => {
+          const lastDot = item.cls.lastIndexOf('.');
+          const simple = lastDot >= 0 ? item.cls.substring(lastDot + 1) : item.cls;
+          const pkg = lastDot >= 0 ? item.cls.substring(0, lastDot) : '';
+          return `<tr>
+            <td><div class="method-title mono">${esc(simple)}</div>${pkg ? `<div class="pkg-sub">${esc(pkg)}</div>` : ''}</td>
+            <td><span class="badge badge-${item.errors > 0 ? 'CRITICAL' : 'HIGH'}">${item.count} finding(s)</span></td>
+            <td><div class="meter-row"><div class="meter-track"><div class="meter-fill" style="width:${Math.min(100, item.maxRisk)}%;background:${riskColor(item.maxRisk)}"></div></div><span class="mono">${item.maxRisk.toFixed(1)}</span></div></td>
+            <td><button type="button" class="btn btn-ghost btn-xs" data-focus-class="${esc(item.cls)}">Filter Findings</button></td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div>`;
+  });
+
   panel('summaryGrid', () => {
     const schemasCount = Object.keys((oas.components && oas.components.schemas) || {}).length;
     document.getElementById('summaryGrid').innerHTML = `
@@ -553,6 +600,12 @@
       if (state.findingFilter === 'ARCH' && !r.startsWith('NG2')) return false;
       if (state.findingFilter === 'OAS' && !r.startsWith('NG3')) return false;
       if (state.findingFilter === 'CVE' && !r.startsWith('NG4')) return false;
+      if (state.findingSev !== 'ALL') {
+        const sv = String(f.severity || '').toLowerCase();
+        if (state.findingSev === 'ERROR' && !['critical', 'error'].includes(sv)) return false;
+        if (state.findingSev === 'WARNING' && !['high', 'warning', 'medium', 'moderate'].includes(sv)) return false;
+        if (state.findingSev === 'NOTE' && !['low', 'note'].includes(sv)) return false;
+      }
       if (!q) return true;
       const locStr = f.location ? `${f.location.path}:${f.location.startLine}` : '';
       return r.toLowerCase().includes(q)
@@ -808,7 +861,7 @@
             <td><span class="badge badge-${sevClass}">${esc(f.ruleId)}</span><div class="loc-tag">${esc(RULE_TITLES[f.ruleId] || '')}</div></td>
             <td><span class="badge badge-${sevClass}">${esc((f.severity || '').toUpperCase())}</span></td>
             <td><div class="method-title mono">${esc(m.short)}</div>${m.pkg ? `<div class="pkg-sub">${esc(m.pkg)}</div>` : ''}${loc ? `<div class="loc-tag">${esc(loc)}</div>` : ''}</td>
-            <td>${esc(f.message)}</td>
+            <td><div>${esc(f.message)}</div>${renderSnippet(f.location)}</td>
           </tr>`;
         }).join('') : `<tr><td colspan="4" class="empty-state">No architecture, reliability, or OpenAPI drift findings match the current filter.</td></tr>`}</tbody>`;
     });
@@ -876,7 +929,7 @@
           <td><div class="method-title mono">${esc(f.type)}</div><div class="loc-tag">${esc(f.category)}</div></td>
           <td><span class="badge badge-${safeToken(f.severity, 'neutral')}">${esc(f.severity)} · Priority ${esc(f.priority)}</span></td>
           <td><div class="mono">${esc(f.path || 'Location unavailable')}${f.line > 0 ? `:${esc(f.line)}` : ''}</div></td>
-          <td>${esc(f.message)}</td>
+          <td><div>${esc(f.message)}</div>${renderSnippet(f.line > 0 ? { path: f.path, startLine: f.line } : null)}</td>
         </tr>`).join('') : `<tr><td colspan="4" class="empty-state">${scanAvailable ? 'No SAST findings match the current filter.' : esc(sast.reason || 'SAST scan was not run.')}</td></tr>`}</tbody>`;
     });
   }
@@ -1011,9 +1064,22 @@
       document.getElementById('memoryMap').innerHTML = [...new Set(sites.map(site => site.kind))].map(kind => `<div style="padding:14px;margin:10px 0;border:1px solid var(--border);border-radius:8px;background:var(--bg-elevated);"><strong>${esc(kind)}</strong><p class="card-subtitle" style="margin:4px 0;">${esc(paths[kind] || '')}</p><span class="badge badge-neutral">${sites.filter(site => site.kind === kind).length} candidate sites; no confirmed leak</span></div>`).join('') || '<div class="empty-state">No supported signals found. Runtime leak status remains unmeasured.</div>';
       const q = state.search.toLowerCase();
       const visible = sites.filter(site => !q || Object.values(site).join(' ').toLowerCase().includes(q));
+      const grouped = new Map();
+      for (const site of visible) {
+        const key = (site.kind || '') + '|' + (site.location || '') + '|' + (site.symbol || '');
+        if (!grouped.has(key)) grouped.set(key, { ...site, count: 0 });
+        grouped.get(key).count++;
+      }
+      const rows = [...grouped.values()];
       const table = document.getElementById('memoryTable');
       table.classList.add('memory-table');
-      table.innerHTML = '<thead><tr><th style="width:16%">Review signal</th><th style="width:30%">Source</th><th style="width:22%">Symbol / enclosing method</th><th style="width:32%">Review guidance</th></tr></thead><tbody>' + visible.map(site => `<tr><td><span class="badge badge-MEDIUM">${esc(site.kind)}</span></td><td class="mono">${esc(site.location)}</td><td class="mono">${esc(site.symbol)}</td><td>${esc(site.guidance)}</td></tr>`).join('') + (visible.length ? '' : '<tr><td colspan="4" class="empty-state">No matching source sites.</td></tr>') + '</tbody>';
+      table.innerHTML = '<thead><tr><th style="width:16%">Review signal</th><th style="width:30%">Source</th><th style="width:22%">Symbol / enclosing method</th><th style="width:32%">Review guidance</th></tr></thead><tbody>' + rows.map(site => {
+        const m = splitMethod(site.symbol);
+        const countBadge = site.count > 1 ? ` <span class="badge badge-neutral" style="padding:1px 5px;font-size:0.66rem;">×${site.count}</span>` : '';
+        const locMatch = /^(.*):(\d+)$/.exec(site.location || '');
+        const snip = locMatch ? renderSnippet({ path: locMatch[1], startLine: Number(locMatch[2]) }) : '';
+        return `<tr><td><span class="badge badge-MEDIUM">${esc(site.kind)}</span>${countBadge}</td><td class="mono">${esc(site.location)}</td><td><div class="method-title mono">${esc(m.short)}</div>${m.pkg ? `<div class="pkg-sub">${esc(m.pkg)}</div>` : ''}</td><td><div>${esc(site.guidance)}</div>${snip}</td></tr>`;
+      }).join('') + (rows.length ? '' : '<tr><td colspan="4" class="empty-state">No matching source sites.</td></tr>') + '</tbody>';
     });
   }
 
@@ -1079,7 +1145,10 @@
         ? Object.entries(counts).map(([k, v]) => `<div class="kpi-box"><span class="kpi-label">${esc(k)}</span><span class="kpi-val">${v}</span><span class="kpi-sub">Review items</span></div>`).join('')
         : '<div class="kpi-box"><span class="kpi-label">Status</span><span class="kpi-val">0</span><span class="kpi-sub">No findings reported (not proof of complete coverage)</span></div>';
       const q = state.search.toLowerCase();
-      const visible = fixes.filter(f => !q || [f.category, f.source, f.rule, f.severity, f.location, f.message, f.fix].join(' ').toLowerCase().includes(q));
+      const visible = fixes.filter(f => {
+        if (state.fixCat !== 'ALL' && f.category !== state.fixCat) return false;
+        return !q || [f.category, f.source, f.rule, f.severity, f.location, f.message, f.fix].join(' ').toLowerCase().includes(q);
+      });
       const start = (state.pages.fixes - 1) * state.pageSize;
       const slice = visible.slice(start, start + state.pageSize);
       document.getElementById('fixTable').innerHTML = '<thead><tr><th style="width:120px">Category</th><th style="width:110px">Rule</th><th style="min-width:220px">Location</th><th>Finding &amp; Concrete Remediation</th></tr></thead><tbody>' + (slice.length ? slice.map(f => {
@@ -1160,6 +1229,24 @@
 
   /* Delegated event handling (CSP-safe: zero inline onclick) */
   document.addEventListener('click', e => {
+    const focusClassBtn = e.target.closest('[data-focus-class]');
+    if (focusClassBtn) {
+      const cls = focusClassBtn.getAttribute('data-focus-class') || '';
+      const searchEl = document.getElementById('gSearch');
+      state.search = cls;
+      state.findingFilter = 'ALL';
+      state.pages.findings = 1;
+      if (searchEl) searchEl.value = cls;
+      document.querySelectorAll('#findingFilterPills .pill').forEach(p => {
+        const active = p.getAttribute('data-filter-val') === 'ALL';
+        p.classList.toggle('active', active);
+        p.setAttribute('aria-pressed', String(active));
+      });
+      renderAllFindings();
+      requestAnimationFrame(() => document.getElementById('allFindingsTable')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+      return;
+    }
+
     const focusBtn = e.target.closest('[data-focus-method]');
     if (focusBtn) {
       const mId = focusBtn.getAttribute('data-focus-method') || '';
@@ -1219,6 +1306,8 @@
       filterBtn.classList.add('active');
       filterBtn.setAttribute('aria-pressed', 'true');
       if (group === 'finding') { state.findingFilter = val; state.pages.findings = 1; renderAllFindings(); }
+      else if (group === 'findingSev') { state.findingSev = val; state.pages.findings = 1; renderAllFindings(); }
+      else if (group === 'fixCat') { state.fixCat = val; state.pages.fixes = 1; renderFixes(); }
       else if (group === 'quality') { state.qualityFilter = val; renderQuality(); }
       else if (group === 'cve') { state.cveFilter = val; renderCves(); }
       else if (group === 'swaggerVerb') { state.swaggerVerb = val; renderSwaggerPaths(); }
@@ -1269,6 +1358,15 @@
         downloadCsv('nullguard-cves.csv',
           ['Advisory', 'Severity', 'Dependency', 'Version', 'Reachability', 'FixedVersion', 'Summary'],
           vulns.map(v => [v.cveId, v.severity, v.dependency, v.version, v.reachability, v.fixedVersion || '', v.summary]));
+      } else if (kind === 'fixes') {
+        const rows = data.findings.map(f => [
+          String(f.ruleId).startsWith('NG4') ? 'Security' : ['NG204', 'NG205'].includes(f.ruleId) ? 'Maintainability' : 'Reliability',
+          'NullGuard', f.ruleId, f.severity, f.location ? f.location.path + ':' + f.location.startLine : f.methodId, f.message
+        ]).concat((sast.findings || []).map(f => [
+          f.category === 'SECURITY' ? 'Security' : f.category === 'BAD_PRACTICE' ? 'Maintainability' : 'Bug',
+          'SpotBugs', f.type, f.severity, f.path + (f.line > 0 ? ':' + f.line : ''), f.message
+        ])).filter(r => state.fixCat === 'ALL' || r[0] === state.fixCat);
+        downloadCsv('nullguard-fixes.csv', ['Category', 'Source', 'Rule', 'Severity', 'Location', 'Finding'], rows);
       }
       return;
     }
@@ -1321,7 +1419,8 @@
   });
 
   let searchTimer = null;
-  document.getElementById('gSearch').addEventListener('input', e => {
+  const searchInput = document.getElementById('gSearch');
+  searchInput.addEventListener('input', e => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       state.search = e.target.value || '';
@@ -1331,6 +1430,21 @@
       state.pages.fixes = 1;
       renderActiveTab();
     }, 150);
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== searchInput && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
+      e.preventDefault();
+      searchInput.focus();
+    } else if (e.key === 'Escape' && document.activeElement === searchInput && searchInput.value) {
+      searchInput.value = '';
+      state.search = '';
+      state.pages.findings = 1;
+      state.pages.methods = 1;
+      state.pages.hotspots = 1;
+      state.pages.fixes = 1;
+      renderActiveTab();
+    }
   });
 
   showTab('overview');
