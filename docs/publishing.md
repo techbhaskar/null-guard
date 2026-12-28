@@ -23,7 +23,7 @@ of 1.1.1. Check current Portal usage before preparing another upload.
    Maven settings. Never commit tokens.
 4. Install GnuPG, import or create your release signing key, and publish its public
    key as described in Sonatype's GPG instructions. Keep the private key local.
-5. Use JDK 21, as in the project's verification workflow.
+5. Use JDK 25, as in the project's verification workflow.
 
 ## Release
 

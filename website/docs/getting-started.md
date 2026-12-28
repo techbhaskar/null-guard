@@ -8,8 +8,9 @@ Choose a Java build integration or the standalone CLI for a mixed-language repos
 
 ## Choose the Java integration
 
-Use **Java 21 or newer to run NullGuard** and keep your application's compilation
-target unchanged. Both integrations below use published version **2.0.1** from
+Use **Java 21 or newer to run the published 2.0.1 artifacts** and keep your
+application's compilation target unchanged. Building the current source checkout
+requires JDK 25. Both integrations below use published version **2.0.1** from
 Maven Central; no GitHub token or NullGuard checkout is needed.
 
 | Build | What to configure | Where |

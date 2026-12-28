@@ -239,7 +239,7 @@ class NullGuardPluginTest {
                 nullguard { cveOnline.set(false) }
                 tasks.named('nullguard') { classpath = files('analyzer.jar') }
                 """);
-        Path cli = Path.of("../nullguard-cli/target/nullguard-cli-2.0.1-jar-with-dependencies.jar").toAbsolutePath().normalize();
+        Path cli = Path.of(System.getProperty("nullguard.cli.path"));
         assertTrue(Files.isRegularFile(cli), "Build the current CLI with mvn -pl nullguard-cli -am package first");
         Files.copy(cli, project.resolve("analyzer.jar"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         var result = runner("nullguard", "--configuration-cache").build();

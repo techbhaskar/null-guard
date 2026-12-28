@@ -79,15 +79,16 @@ in the integration directory and configure `mavenLocal()` for plugin resolution.
 
 ## Configuration
 
-The current source build uses a separate Java 21 launcher by default. You can
-override the analyzer launcher on the `nullguard` task with a Java 21 or newer
-toolchain. The published 2.0.1 plugin inherits the application's Java toolchain,
-so configure the task's `javaLauncher` explicitly when the application uses Java 17.
+Building the current source checkout requires JDK 25. The published 2.0.1
+analyzer can run on Java 21 or newer. For this source build, configure the
+`nullguard` task with a Java 25 or newer toolchain. The published 2.0.1 plugin
+inherits the application's Java toolchain, so configure the task's
+`javaLauncher` explicitly when the application uses Java 17.
 
 ```kotlin
 tasks.named<JavaExec>("nullguard") {
     javaLauncher.set(javaToolchains.launcherFor {
-        languageVersion.set(JavaLanguageVersion.of(21))
+        languageVersion.set(JavaLanguageVersion.of(25))
     })
 }
 ```
