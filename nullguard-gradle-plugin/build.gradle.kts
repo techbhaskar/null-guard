@@ -7,7 +7,7 @@ group = "com.arinits.nullguard"
 version = "2.0.1"
 repositories { mavenCentral() }
 java {
-    toolchain { languageVersion.set(JavaLanguageVersion.of(25)) }
+    toolchain { languageVersion.set(JavaLanguageVersion.of(21)) }
     withSourcesJar()
     withJavadocJar()
 }
@@ -28,8 +28,7 @@ dependencies {
 }
 tasks.test {
     useJUnitPlatform()
-    systemProperty("test.gradle.version", providers.gradleProperty("testGradleVersion").getOrElse("9.7.1"))
-    systemProperty("nullguard.cli.path", rootProject.file("../nullguard-cli/target/nullguard-cli-2.0.1-jar-with-dependencies.jar").absolutePath)
+    systemProperty("test.gradle.version", providers.gradleProperty("testGradleVersion").getOrElse("8.14.4"))
     testLogging { events("passed", "failed", "skipped") }
 }
 

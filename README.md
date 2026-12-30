@@ -239,7 +239,7 @@ An empty analysis is reported as `N/A`, not as a perfect score. This prevents pa
 
 ## Requirements
 
-- JDK 25 or newer for the current source build; the published 2.0.1 JVM distribution runs on Java 21 or newer
+- JDK 21 or newer for the current source build and 2.0.1 JVM distribution
 - Maven 3.8+ (`3.9.x` recommended)
 - A Java source tree for the native engine, or the appropriate runtime and signed pack for an experimental language (see [pack requirements](docs/multilang/README.md))
 - Graphviz only if you want to render the generated `.dot` graph as SVG or PNG
@@ -253,8 +253,7 @@ mvn -version
 
 ## First run
 
-Use **Java 21 or newer to run the published 2.0.1 artifacts**. Building the
-current source checkout requires JDK 25. Keep your application's compilation
+Use **Java 21 or newer to run NullGuard**. Keep your application's compilation
 target unchanged. Choose the integration for the project you want to analyze;
 no NullGuard checkout or source build is required.
 
@@ -1296,7 +1295,7 @@ Keep the README focused on how developers use the tool, and keep detailed archit
 
 ## Development workflow
 
-`mvn verify` generates JaCoCo HTML/XML coverage reports under each module's `target/site/jacoco/` and an aggregate report at `nullguard-coverage/target/site/jacoco-aggregate/index.html`. The aggregate includes coverage of upstream modules exercised by integration tests. GitHub Actions enforces at least 85% fully covered source lines, 80% aggregate instruction coverage, and 60% branch coverage, runs JDK 25 builds on Linux and Windows, tests the packaged CLI and Maven goal, validates SARIF against the OASIS schema, and archives reports. A fully covered line has executed instructions with no missed instructions or branches; partially covered lines do not count toward the 85% gate. Local Maven builds measure coverage; run `python scripts/summarize_coverage.py --min-instruction=80 --min-branch=60 --min-full-line=85` to enforce the CI gate locally.
+`mvn verify` generates JaCoCo HTML/XML coverage reports under each module's `target/site/jacoco/` and an aggregate report at `nullguard-coverage/target/site/jacoco-aggregate/index.html`. The aggregate includes coverage of upstream modules exercised by integration tests. GitHub Actions enforces at least 85% fully covered source lines, 80% aggregate instruction coverage, and 60% branch coverage, runs JDK 21 builds on Linux and Windows, tests the packaged CLI and Maven goal, validates SARIF against the OASIS schema, and archives reports. A fully covered line has executed instructions with no missed instructions or branches; partially covered lines do not count toward the 85% gate. Local Maven builds measure coverage; run `python scripts/summarize_coverage.py --min-instruction=80 --min-branch=60 --min-full-line=85` to enforce the CI gate locally.
 
 After `mvn install`, run the process-level smoke tests and coverage summary locally:
 

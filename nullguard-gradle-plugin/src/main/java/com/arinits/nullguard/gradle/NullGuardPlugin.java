@@ -44,7 +44,7 @@ public final class NullGuardPlugin implements Plugin<Project> {
                 task.getMainClass().set("com.nullguard.cli.NullGuardCliApplication");
                 task.setClasspath(tool);
                 task.getJavaLauncher().convention(toolchains.launcherFor(spec ->
-                        spec.getLanguageVersion().set(org.gradle.jvm.toolchain.JavaLanguageVersion.of(25))));
+                        spec.getLanguageVersion().set(org.gradle.jvm.toolchain.JavaLanguageVersion.of(21))));
                 task.getProjectDirectory().convention(project.getLayout().getProjectDirectory());
                 task.getSourceRoots().from(main.getJava().getSrcDirs());
                 task.getSourceFiles().from(main.getAllJava());

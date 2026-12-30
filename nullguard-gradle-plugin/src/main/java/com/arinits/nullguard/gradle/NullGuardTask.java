@@ -54,8 +54,8 @@ public abstract class NullGuardTask extends JavaExec {
         if (threshold.equals("MEDIUM")) threshold = "MODERATE";
         if (!List.of("LOW", "MODERATE", "HIGH", "CRITICAL").contains(threshold))
             throw new GradleException("NullGuard failThreshold must be LOW, MEDIUM, MODERATE, HIGH or CRITICAL");
-        if (getJavaLauncher().get().getMetadata().getLanguageVersion().asInt() < 25)
-            throw new GradleException("NullGuard requires a Java 25+ launcher. Configure the Java toolchain or nullguard task javaLauncher.");
+        if (getJavaLauncher().get().getMetadata().getLanguageVersion().asInt() < 21)
+            throw new GradleException("NullGuard requires a Java 21+ launcher. Configure the Java toolchain or nullguard task javaLauncher.");
         var selected = getSourceFiles().getAsFileTree().matching(patterns -> {
             patterns.include("**/*.java");
             patterns.exclude(getExcludes().get());
