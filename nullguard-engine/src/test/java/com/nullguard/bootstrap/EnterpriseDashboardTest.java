@@ -44,6 +44,8 @@ class EnterpriseDashboardTest {
         assertTrue(html.contains("role=\"tablist\""));
         assertTrue(html.contains("role=\"tab\""));
         assertTrue(html.contains("aria-selected=\"true\""));
+        assertTrue(html.contains("class=\"skip-link\""));
+        assertTrue(html.contains("id=\"dashboard-workspace\""));
         assertTrue(html.contains("aria-live=\"polite\""));
         assertTrue(html.contains("id=\"gateBanner\""));
         assertTrue(html.contains("id=\"fixFirstCard\""));

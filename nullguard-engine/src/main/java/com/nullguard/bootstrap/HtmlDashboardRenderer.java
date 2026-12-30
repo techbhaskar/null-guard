@@ -70,6 +70,9 @@ public final class HtmlDashboardRenderer {
         out.write(CSS);
         out.write("\n</style>\n</head>\n<body>\n");
         out.write("""
+            <a class="skip-link" href="#dashboard-workspace">Skip to dashboard content</a>
+            """);
+        out.write("""
             <div class="sidebar-backdrop" id="sidebarBackdrop" data-action="close-menu"></div>
             <aside class="sidebar" aria-label="Dashboard navigation">
               <div class="brand">
@@ -168,7 +171,7 @@ public final class HtmlDashboardRenderer {
                 </div>
               </header>
 
-              <div class="workspace">
+              <div class="workspace" id="dashboard-workspace" tabindex="-1">
                 <section id="overview" class="content active" role="tabpanel">
                   %s
                   <div id="gateBanner"></div>

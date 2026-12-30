@@ -296,7 +296,7 @@
     const cveComplete = cve.status === 'COMPLETED' && typeof cve.securityScore === 'number';
     const secGrade = cveComplete ? cve.securityGrade : 'N/A';
     document.getElementById('pillarsGrid').innerHTML = `
-      <div class="pillar-card clickable" data-nav="explorer">
+      <div class="pillar-card clickable" data-nav="explorer" role="button" tabindex="0" aria-label="Open method risk and contract explorer">
         <div class="pillar-top">
           <div>
             <div class="pillar-label">1. Null-Safety &amp; Stability</div>
@@ -309,7 +309,7 @@
           <span>Hotspots: <strong>${data.hotspots.length}</strong></span>
         </div>
       </div>
-      <div class="pillar-card clickable" data-nav="quality">
+      <div class="pillar-card clickable" data-nav="quality" role="button" tabindex="0" aria-label="Open architecture and reliability findings">
         <div class="pillar-top">
           <div>
             <div class="pillar-label">2. Architecture &amp; Reliability</div>
@@ -322,7 +322,7 @@
           <span>OpenAPI Drift: <strong>${((arch.ruleCounts && ((arch.ruleCounts.NG301 || 0) + (arch.ruleCounts.NG302 || 0))) || 0)}</strong></span>
         </div>
       </div>
-      <div class="pillar-card clickable" data-nav="cves">
+      <div class="pillar-card clickable" data-nav="cves" role="button" tabindex="0" aria-label="Open reachable CVE findings">
         <div class="pillar-top">
           <div>
             <div class="pillar-label">3. Dependency Advisory Exposure</div>
@@ -1211,13 +1211,19 @@
     document.querySelectorAll('.nav-item').forEach(el => {
       el.classList.remove('active');
       el.setAttribute('aria-selected', 'false');
+      el.tabIndex = -1;
     });
     const target = document.getElementById(id);
-    if (target) target.classList.add('active');
+    if (target) {
+      target.classList.add('active');
+      target.setAttribute('aria-labelledby', 'nav-' + id);
+    }
     const navEl = document.getElementById('nav-' + id);
     if (navEl) {
       navEl.classList.add('active');
       navEl.setAttribute('aria-selected', 'true');
+      navEl.setAttribute('aria-controls', id);
+      navEl.tabIndex = 0;
       const titleSpan = navEl.querySelector('span');
       if (titleSpan) document.getElementById('pageTitle').textContent = titleSpan.textContent;
     }
@@ -1433,6 +1439,26 @@
   });
 
   document.addEventListener('keydown', e => {
+    const navItem = e.target.closest('.nav-item');
+    if (navItem && ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) {
+      const visibleNav = Array.from(document.querySelectorAll('.nav-item'));
+      const current = visibleNav.indexOf(navItem);
+      let next = current;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = (current + 1) % visibleNav.length;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = (current - 1 + visibleNav.length) % visibleNav.length;
+      if (e.key === 'Home') next = 0;
+      if (e.key === 'End') next = visibleNav.length - 1;
+      e.preventDefault();
+      visibleNav[next].focus();
+      visibleNav[next].click();
+      return;
+    }
+    const pillCard = e.target.closest('.pillar-card.clickable');
+    if (pillCard && (e.key === 'Enter' || e.key === ' ')) {
+      e.prevent();
+      pillCard.click();
+      return;
+    }
     if (e.key === '/' && document.activeElement !== searchInput && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       e.preventDefault();
       searchInput.focus();
